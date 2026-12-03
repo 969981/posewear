@@ -1,0 +1,49 @@
+name: 问题反馈 / Bug Report
+description: 反馈页面异常、生图接口报错、画布交互问题或本地运行故障 / Report a bug or unexpected behavior
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先确认访问的是唯一官方地址 **https://posewear.pages.dev/**（或本地 `npm start`）。
+        > **安全提醒**：请勿在截图、日志或正文中粘贴你的 API Key！
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题所在模块 / Area
+      options:
+        - 图库浏览 / 筛选 / 灯箱 / 同屏对比 (Gallery / Lightbox / Compare)
+        - 无限空间画布创作台 / 悬浮工作台 (Studio / Infinite Canvas / Dock)
+        - 云端 API / 自定义中转 / 代理 (Cloud API / Custom Relay / Proxy)
+        - 本机引擎 ComfyUI / sd.cpp (Local Engine)
+        - 速写练习 / 生成记录 / 造型方案 (Gesture / History / Recipes)
+        - MCP / 国际化 / 其他 (MCP / i18n / Other)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤 / Steps to Reproduce
+      placeholder: |
+        1. 打开页面 / 切换到……
+        2. 点击……
+        3. 预期表现 vs 实际表现……
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 浏览器与系统环境 / Browser & OS
+      placeholder: 例如 Chrome 134 · macOS 15 / Safari · iOS 18 / Edge · Windows 11
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错截图或控制台日志（选填，请隐藏 API Key）/ Screenshots or Console Errors (Optional)
+      placeholder: 如有控制台报错、响应状态码或截图，请粘贴在这里（务必脱敏 API Key）。

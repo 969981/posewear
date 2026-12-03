@@ -42,7 +42,7 @@
 Statik referans panosu artık **gerçek kaydırma ve yakınlaştırma destekli bir Sonsuz Uzamsal Tuval** — PureRef tarzı görsel moodboard'u canlı çoklu referanslı yapay zeka stüdyosuyla birleştiriyor:
 
 - **Akıcı Kaydırma ve İmleç Odaklı Yakınlaştırma**: tekerlekle yakınlaştırma (`35%–240%`), boş alandan sürükleyerek kaydırma, `0` tuşuyla görünüme sığdırma, otomatik «Düzenle» ve tam ekran **Odak Tuval** modu
-- **Sürüklenebilir ve Boyutlandırılabilir Kartlar**: her kart gönderim sırasını (`1 / 2 / 3`) ve açıyı gösterir, 8px ızgaraya hizalanarak sürüklenir, köşe tutamacından boyutlandırılır ve hızlı işlem çubuğu (değiştir / açı / ayna / kaldır) sunar
+- **Sürüklenebilir ve Boyutlandırılabilir Kartlar**: portre, kıyafet, pozun yanı sıra ayrı **saç stili ve sahne** alanları (kitaplık seçimi ve yerel sürükle-bırak yükleme destekli); her kart gönderim sırasını (`1 / 2 / 3`) ve açıyı gösterir, 8px ızgaraya hizalanarak sürüklenir, köşe tutamacından boyutlandırılır ve hızlı işlem çubuğu (değiştir / açı / ayna / kaldır) sunar
 - **İsteme Bağlı Sanat Yönetimi Notları**: boş tuvale çift tıklayın veya `+ Not` ile ışık, kadraj ve atmosfer notları ekleyin — `↳ İstem` açıkken notlarınız canlı olarak isteme eklenir ve otomatik bağlanır
 - **Semantik Bézier Kablolar ve Canlı Çıktı Çerçevesi**: akıcı eğri kablolar tüm referansları seçili en-boy oranına göre değişen **Çıktı Çerçevesi**ne bağlar; üretilen görseller yan yana yineleme ve tek tıkla **Orijinal olarak kullan** için doğrudan tuvale sabitlenir
 - **Stüdyo Tarifleri ve Çoklu Ekosistem Dışa Aktarımı**: tekrar kullanılan kombinasyonları adlandırılmış **Tarifler** olarak kaydedin (**Pozu koru** ile yalnızca karakter/kıyafet değiştirin & JSON yedekleyin); **12 stil**, **9 kamera çekimi**, **negatif istem**, **panoya PNG kopyalama** ve **Midjourney / SD·NovelAI / JSON** dışa aktarımı sunar
@@ -192,7 +192,7 @@ npm run test:offline
 npm test
 ```
 
-Güncel sürüm **v1.5.2** (2026-11-29) · [Tam değişiklik günlüğü](CHANGELOG.md)
+Güncel sürüm **v1.6.0** (2026-12-03) · [Tam değişiklik günlüğü](CHANGELOG.md)
 
 ---
 
