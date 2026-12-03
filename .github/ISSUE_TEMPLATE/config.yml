@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 在线体验 / Live Site (posewear.pages.dev)
+    url: https://posewear.pages.dev/
+    about: 官方免费在线入口，无需注册、零订阅 / Official free web app, zero accounts.
+  - name: 本机引擎配置指南 / Local Engines (ComfyUI & sd.cpp)
+    url: https://github.com/atuizz/posewear/blob/main/docs/local-engines.md
+    about: 连接本机 ComfyUI 或 stable-diffusion.cpp 的配置与工作流说明。
+  - name: AI 智能体接入 / MCP Server & Skill Guide
+    url: https://github.com/atuizz/posewear/blob/main/mcp/README.md
+    about: 将 PoseWear 作为只读 stdio MCP 接入 Codex / Claude 等智能体。

@@ -1,0 +1,31 @@
+name: 功能建议 / Feature Request
+description: 提出新功能构想、工作台交互改进或新语种支持建议 / Suggest an enhancement or new capability
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出改进建议！清晰说明使用场景有助于更快评估与设计实现方案。
+
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景 / Use Case
+      placeholder: 你在绘画参考、参考整理或 AI 生图流程中遇到了什么痛点？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案 / Proposed Solution
+      placeholder: 描述你希望的交互方式、快捷键、工作流或视觉效果。
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 参考案例或补充说明（选填）/ References or Extra Context (Optional)
+      placeholder: 可附上参考截图、工作流 JSON 或竞品交互思路。

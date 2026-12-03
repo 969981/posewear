@@ -42,7 +42,7 @@
 Bảng tham chiếu nay đã trở thành **Bảng Vẽ Không Gian Vô Hạn hỗ trợ kéo-thả & thu-phóng thực thụ** — kết hợp moodboard kiểu PureRef với studio tạo ảnh AI đa tham chiếu trực tiếp:
 
 - **Di chuyển vô hạn & Thu phóng theo con trỏ**: lăn chuột thu phóng (`35%–240%`), kéo vùng trống để di chuyển, phím `0` để vừa khung nhìn, «Sắp xếp» tự động và chế độ **Tập trung toàn màn hình**
-- **Thẻ tham chiếu kéo thả & đổi kích thước**: hiển thị thứ tự gửi (`1 / 2 / 3`) và góc chụp, kéo tự do, đổi cỡ từ góc dưới phải, cùng thanh thao tác nhanh (đổi tư liệu / đổi góc / lật gương / xóa)
+- **Thẻ tham chiếu kéo thả & đổi kích thước**: khu vực riêng cho nhân vật, trang phục, tư thế, **kiểu tóc và bối cảnh** (hỗ trợ chọn thư viện và kéo-thả ảnh cục bộ); hiển thị thứ tự gửi (`1 / 2 / 3`) và góc chụp, kéo tự do, đổi cỡ từ góc dưới phải, cùng thanh thao tác nhanh (đổi tư liệu / đổi góc / lật gương / xóa)
 - **Ghi chú đạo diễn nối trực tiếp vào Prompt**: nhấp đúp vùng trống hoặc nhấn `+ Ghi chú` để ghi yêu cầu ánh sáng, bố cục, cảm xúc — bật `↳ Prompt` để tự động chèn vào prompt và nối dây trực tiếp
 - **Dây dẫn Bézier & Nút Xem Trước Đầu Ra**: dây nối mượt mà dẫn toàn bộ ảnh tham chiếu và ghi chú tới khung xem trước theo đúng tỷ lệ ảnh; ảnh tạo xong tự ghim ngay trên bảng vẽ để so sánh nhiều phiên bản và nhấn «Dùng làm bản gốc»
 - **Công thức phối đồ & Xuất đa nền tảng**: lưu bộ nhân vật/trang phục/bối cảnh thành **Công thức** có tên (hỗ trợ **Giữ tư thế** chỉ đổi nhân vật & sao lưu JSON); **12 phong cách**, **9 góc máy**, **prompt phủ định**, **Chép PNG vào bộ nhớ tạm** và xuất **Midjourney / SD·NovelAI / JSON**
@@ -192,7 +192,7 @@ npm run test:offline
 npm test
 ```
 
-Phiên bản hiện tại **v1.5.2** (2026-11-29) · [Xem toàn bộ nhật ký thay đổi](CHANGELOG.md)
+Phiên bản hiện tại **v1.6.0** (2026-12-03) · [Xem toàn bộ nhật ký thay đổi](CHANGELOG.md)
 
 ---
 

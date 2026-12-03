@@ -1054,16 +1054,18 @@
     });
 
     // Keyboard shortcuts when Studio is active and not typing
+    const hasOpenModal = () => ['#pk', '#cfg', '#recipeBox', '#helpBox', '#cmdPal', '#cmpModal', '#lb', '#ageBox', '#privBox', '#tgView', '#sketchModal']
+      .some(sel => $(sel)?.hidden === false);
     addEventListener('keydown', e => {
       if (!document.body.classList.contains('studio')) return;
       const ae = document.activeElement;
       const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
-      if (e.key === 'Escape' && zenMode && $('#pk')?.hidden && $('#cfg')?.hidden && $('#recipeBox')?.hidden) {
+      if (e.key === 'Escape' && zenMode && !e.defaultPrevented && !hasOpenModal()) {
         e.preventDefault();
         setZen(false);
         return;
       }
-      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing || e.ctrlKey || e.metaKey || e.altKey || hasOpenModal()) return;
       if (e.code === 'Space') {
         if (!ae || !/^(BUTTON|A|SUMMARY)$/.test(ae.tagName) && ae.getAttribute?.('role') !== 'button') {
           e.preventDefault();

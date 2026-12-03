@@ -6,6 +6,12 @@
 
 ## 简体中文
 
+### 2026-12-03 · v1.6.0
+
+- **里程碑定型与交互细节打磨**：加固无限空间画布「专注模式」的 `Esc` 退出与 `0` / `Space` 快捷键保护，避免打开帮助、命令面板、对比窗、大图或任意弹窗时误触背景画布；统一图库「去试穿」、悬浮工作台与选择器三处入口对发型 / 场景槽位的 2 张上限与本地 Blob URL 回收逻辑；在 `⌘K` 命令面板补充「快捷键帮助（`?`）」快捷入口，并在站内快捷键弹窗补全画布适配（`0`）与平移（`Space`）说明。
+- **元数据、PWA 与五语词库整理**：更新首页 `<meta>` / Open Graph 摘要与 `manifest.webmanifest`（新增创作工作台 / 姿势库 / 服装库 PWA 快捷方式）；清理历史废弃词条与未引用的旧版 `words.txt`，补全五语新增词条；同步刷新五语 README 与 2× 高清工作台截图（展示独立发型 / 场景选材区与无限画布联动）。
+- **仓库与社区健康度装修**：新增双语 GitHub Issue 表单模板（问题反馈含 API Key 安全提醒、功能建议与自助文档直链）及 PR 检查清单，23 项离线与全站回归套件 100% 通过。
+
 ### 2026-11-29 · v1.5.2
 
 - **工作台独立「发型 / 场景」素材区与本地上传**（感谢 [@Char1e5Chen](https://github.com/Char1e5Chen) 建议 #36）：在工作台左侧新增独立的发型与场景素材卡片（`#wbHair` / `#wbScene`），支持从图库选材及本地图片上传/拖拽上传（每类上限 2 张），自动接入无限空间画布、参考拼图导出与生成记录回存复用；新增规范图序（发型 → 场景 → 其他）与中英双语发型/场景专用提示词，补全五语词条与全量回归测试。
@@ -97,6 +103,12 @@
 
 ## English
 
+### 2026-12-03 · v1.6.0
+
+- **Milestone Polish & Interaction Hardening**: guarded Infinite Spatial Canvas Zen Mode `Escape` and `0` / `Space` hotkeys against all open dialogs (`#helpBox`, `#cmdPal`, `#cmpModal`, `#lb`, `#sketchModal`, etc.); unified the 2-item Hair & Scene slot cap and blob URL cleanup across gallery picks, floating workspace sync, and the Studio picker; added **Keyboard shortcuts (`?`)** to the `⌘K` Command Palette and documented Infinite Canvas hotkeys (`0` Fit to view, `Space` pan) inside the shortcuts dialog.
+- **Metadata, PWA & i18n Cleanup**: updated homepage `<meta>` / Open Graph summaries and `manifest.webmanifest` (adding PWA shortcuts for Creative Studio, Poses, and Outfits); pruned obsolete release-notice keys from `src/i18n.js` and removed unused `words.txt`; updated all 5 READMEs and refreshed 2× Retina Studio screenshots featuring the dedicated Hair & Scene section and Infinite Spatial Canvas.
+- **GitHub Repository & Community Polish**: added bilingual GitHub Issue forms (Bug Report with API-key safety reminder, Feature Request, and self-service documentation links) and a Pull Request checklist; verified 23 / 23 offline and full-site regression suites.
+
 ### 2026-11-29 · v1.5.2
 
 - **Dedicated Hair & Scene Studio Sections with Local Upload** (thanks [@Char1e5Chen](https://github.com/Char1e5Chen) in #36): promoted Hairstyle (`#wbHair`) and Scene (`#wbScene`) into standalone Studio rail sections supporting both library picks and custom local image upload / drag-and-drop (up to 2 per slot), fully integrated with the Infinite Spatial Canvas, Reference Board PNG export, and IndexedDB history save/restore; added canonical ordering (hair → scene → others), dedicated bilingual hair/scene reference prompts, 5-language UI parity, and full regression coverage.
@@ -186,6 +198,12 @@
 <a id="ja"></a>
 
 ## 日本語
+
+### 2026-12-03 · v1.6.0
+
+- **マイルストーン定着と操作性の最終調整**：無限空間キャンバス集中モードの `Esc` 終了および `0`／`Space` ショートカットをすべてのダイアログ（ヘルプ・コマンドパレット・同画面比較・拡大プレビュー等）表示中に保護；ギャラリー「スタジオへ」、創作パネル、ピッカー全経路で髪型／背景スロットの最大 2 枚上限とローカル Blob URL 解放を統一；`⌘K` パレットに「ショートカットのヘルプ（`?`）」を追加し、ヘルプモーダルにキャンバス全体表示（`0`）とパン（`Space`）を追記。
+- **メタデータ・PWA・5 言語辞書の整理**：`<meta>`／Open Graph 概要と `manifest.webmanifest`（制作スタジオ・ポーズ集・衣装集の PWA ショートカットを追加）を刷新；不要になった過去バージョンのお知らせ訳と未参照の `words.txt` を整理し、5 言語 README および独立した髪型／背景セクション付きの 2× 高解像度スタジオスクリーンショットを更新。
+- **リポジトリとコミュニティテンプレートの整備**：バイリンガル GitHub Issue フォーム（API キー保護注意喚起付きの不具合報告・機能要望・公式ガイドへの直接リンク）および PR チェックリストを追加し、オフライン＋全サイト 23 スイート全合格を確認。
 
 ### 2026-11-29 · v1.5.2
 

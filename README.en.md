@@ -42,7 +42,7 @@
 The static reference board is now a **true pan-and-zoom Infinite Spatial Canvas** — fusing a PureRef-style visual moodboard with a live multi-reference AI studio:
 
 - **Smooth Pan & Cursor-Centered Zoom**: wheel zoom (`35%–240%`), drag-to-pan, one-key Fit to View (`0`), Auto-Arrange (`Tidy`), and full-bleed **Zen Focus Canvas** mode
-- **Draggable & Resizable Spatial Cards**: every card shows its send index (`1 / 2 / 3`) and angle, drags smoothly on an 8px snap grid, resizes from its corner handle, and offers a quick hover bar (replace / cycle angle / canvas mirror / remove)
+- **Draggable & Resizable Spatial Cards**: dedicated sections for portraits, outfits, poses, **hairstyles, and scenes** (each supporting library picks and local drag-and-drop uploads); every card shows its send index (`1 / 2 / 3`) and angle, drags smoothly on an 8px snap grid, resizes from its corner handle, and offers a quick hover bar (replace / cycle angle / canvas mirror / remove)
 - **Prompt-Linked Art-Direction Sticky Notes**: double-click empty canvas or click `+ Note` to jot lighting, framing, or mood notes — toggle `↳ Prompt` to inject them live into the AI prompt with an automatic flow connector
 - **Semantic Bézier Wires & Live Output Hub**: subtle curved wires connect all references and linked notes into an aspect-ratio-accurate **Output Frame**; finished renders pin directly onto the canvas for side-by-side iteration and one-click **Use as original**
 - **Studio Recipes & Multi-Ecosystem Export**: save reusable character/outfit/scene sets as named **Recipes** (with **Keep pose** character swaps & JSON backup); choose from **12 art styles**, **9 camera shots**, **negative prompts**, **Copy PNG to clipboard**, and one-click **Midjourney / SD·NovelAI / Structured JSON** prompt export
@@ -192,7 +192,7 @@ npm run test:offline
 npm test
 ```
 
-Current release **v1.5.2** (2026-11-29) · [Full changelog](CHANGELOG.md)
+Current release **v1.6.0** (2026-12-03) · [Full changelog](CHANGELOG.md)
 
 ---
 

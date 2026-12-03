@@ -61,6 +61,14 @@
         kw: 'api key comfyui sd.cpp settings 设置 配置 ローカル',
         run: () => window.WB?.cfgOpen?.(),
       },
+      {
+        g: '快捷操作',
+        id: 'act:help',
+        label: '快捷键帮助',
+        kw: 'shortcuts help hotkeys keys 快捷键 帮助 ヘルプ',
+        hint: '?',
+        run: () => $('#help')?.click(),
+      },
     ];
 
     if (app.st.tab === 'studio' && window.PoseWearCanvas) {

@@ -2310,6 +2310,20 @@
     }
   }
 
+  function pushExtraRef(ref) {
+    if (W.extraRefs.some(r => r.k === ref.k && r.ai === ref.ai)) return;
+    const t = refType(ref);
+    if (t === 'hair' || t === 'scene') {
+      while (W.extraRefs.filter(r => refType(r) === t).length >= HAIR_SCENE_LIMIT) {
+        const oldIdx = W.extraRefs.findIndex(r => refType(r) === t);
+        if (oldIdx < 0) break;
+        const [old] = W.extraRefs.splice(oldIdx, 1);
+        if (old?.blob && old.url) URL.revokeObjectURL(old.url);
+      }
+    }
+    W.extraRefs.push(ref);
+  }
+
   async function addSelection(sel, extraText) {
     await init();
     const refs = groupLibraryRefs([
@@ -2331,7 +2345,7 @@
       if (!W.persons.some(p => p.k === it.k)) await addPortrait(it);
     }
     for (const it of refs.extra) {
-      if (!W.extraRefs.some(r => r.k === it.k && r.ai === it.ai)) W.extraRefs.push(it);
+      pushExtraRef(it);
     }
     appendExtra(extraText);
     render();
@@ -2354,7 +2368,7 @@
       W.garments = [libItem(it)];
       toast('已选为试穿服装');
     } else {
-      if (!W.extraRefs.some(r => r.k === it.k && r.ai === it.ai)) W.extraRefs.push(libItem(it));
+      pushExtraRef(libItem(it));
       toast('已加入工作台');
     }
     A.setTab('studio');
