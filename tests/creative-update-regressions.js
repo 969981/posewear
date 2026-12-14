@@ -205,7 +205,11 @@ async function run() {
     assert.deepEqual(copiedPng.head, [137, 80, 78, 71]);
 
     // Style (Turnaround sheet) + Camera Shot (85mm) + Negative prompt fill
+    assert.equal(await page.locator('#wbStyles .chip:visible').count(), 6);
+    await page.click('#wbShowStyles');
     await page.locator('#wbStyles [data-style=sheet]').click();
+    await page.click('#wbShowStyles');
+    assert.ok(await page.locator('#wbStyles [data-style=sheet][aria-pressed=true]').isVisible());
     assert.match(await page.locator('#wbPrompt').inputValue(), /turnaround sheet/i);
     await page.selectOption('#wbShot', 'lens85');
     assert.match(await page.locator('#wbPrompt').inputValue(), /85mm portrait lens perspective/i);
@@ -215,7 +219,8 @@ async function run() {
     assert.match(await page.locator('#wbPrompt').inputValue(), /Avoid: malformed hands/i);
 
     // Multi-ecosystem prompt formats (Midjourney / SD-NovelAI / JSON)
-    await page.selectOption('#wbAR', '2:3');
+    await page.click('#wbRatios [data-value="2:3"]');
+    assert.equal(await page.inputValue('#wbAR'), '2:3');
     const formatted = await page.evaluate(() => ({
       mj: WB.formatPrompt('mj'),
       sd: WB.formatPrompt('sd'),
@@ -238,7 +243,7 @@ async function run() {
     await page.locator('#wbCfg').click();
     await page.locator('[name=prov][value=custom]').check();
     await page.locator('#cfPresetsW').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#cfPresets [data-preset]').count(), 5);
+    assert.equal(await page.locator('#cfPresets [data-preset]').count(), 7);
     await page.locator('#cfPresets [data-preset=xai]').click();
     assert.equal(await page.locator('#cfBase').inputValue(), 'https://api.x.ai');
     assert.equal(await page.locator('#cfProto').inputValue(), 'xai');
@@ -343,6 +348,25 @@ async function run() {
     await page.locator('#wbScene [data-rm=other]').click();
     assert.equal(await page.locator('#wbHair .pick').count(), 0);
     assert.equal(await page.locator('#wbScene .pick').count(), 0);
+
+    // 3d. Custom pose upload button, pick-more reveal, EN/ZH prompt output, wbSel safety, removal
+    const beforePoseCount = await page.locator('#wbPo .pick').count();
+    await page.setInputFiles('#wbPoseFile', { name: 'dynamic-leap.png', mimeType: 'image/png', buffer: samplePng });
+    await page.waitForFunction(n => document.querySelectorAll('#wbPo .pick').length === n, beforePoseCount + 1);
+    assert.ok(await page.locator('.pose-step .pick-more').isVisible(), 'Pose pick-more button should be visible once a pose is present');
+    const enPosePrompt = await page.locator('#wbPrompt').inputValue();
+    assert.match(enPosePrompt, /Pose: .*pose reference/i);
+    assert.doesNotMatch(enPosePrompt, /pose reference\):\s*\./i, 'Uploaded pose prompt must not have dangling colon');
+    assert.match(enPosePrompt, /Match the body posture, weight, orientation and limb placement from the uploaded pose reference image\./i);
+    await page.locator('#studio [data-pl=zh]').click();
+    const zhPosePrompt = await page.locator('#wbPrompt').inputValue();
+    assert.match(zhPosePrompt, /姿势：.*姿势参考图/);
+    assert.match(zhPosePrompt, /按上传的姿势参考图还原身体姿态、重心、朝向和四肢位置。/);
+    await page.locator('#studio [data-pl=en]').click();
+    const savedPoseKeys = await page.evaluate(() => JSON.parse(localStorage.wbSel || '{}').p || []);
+    assert.ok(savedPoseKeys.every(entry => typeof entry[0] === 'string' && entry[0].length > 0), 'wbSel.p must exclude local pose file uploads');
+    await page.locator('#wbPo [data-rm=pose]').last().click();
+    assert.equal(await page.locator('#wbPo .pick').count(), beforePoseCount);
     console.log('PASS Independent Hair & Scene sections (custom uploads, canonical order, EN/ZH prompts, removal, persistence safety)');
 
     // 4. Named Character & Scene Recipes (Save, Persist, Keep-Current-Pose Swap, Full Load, Delete+Undo, JSON Import)
@@ -367,6 +391,7 @@ async function run() {
     await page.evaluate(async key => {
       await WB.setSel({ pose: [APP.ITEMS[key]] });
     }, otherPoseKey);
+    await page.click('#wbShowStyles');
     await page.locator('#wbStyles [data-style=ecom]').click();
     assert.equal(await page.evaluate(() => WB._W.poses[0]?.k), otherPoseKey);
 
@@ -438,7 +463,7 @@ async function run() {
       await page.locator('#languageMenu summary').click();
       assert.equal(await page.locator('#wbRecipesBtn').evaluate(el => el.firstChild.textContent.trim()), rcpBtn);
       assert.equal(await page.locator('#wbCopyBoard').textContent(), copyPng);
-      assert.equal(await page.locator('#wbFmtMenu summary').textContent(), formatsLbl);
+      assert.equal(await page.locator('#wbFmtMenu summary').getAttribute('aria-label'), formatsLbl);
       await page.locator('#wbRecipesBtn').click();
       assert.equal(await page.locator('#rcpT').textContent(), rcpTitle);
       // User-authored recipe name must stay untranslated!
@@ -450,7 +475,7 @@ async function run() {
           document.querySelector('#rcpSave').textContent,
           document.querySelector('#rcpExp').textContent,
           document.querySelector('#wbCopyBoard').textContent,
-          document.querySelector('#wbFmtMenu summary').textContent,
+          document.querySelector('#wbFmtMenu summary').getAttribute('aria-label'),
         ]);
         for (const text of uiTexts) {
           assert.ok(!/[\u4e00-\u9fff]/.test(text), `Leaked CJK in ${loc}: ${text}`);

@@ -41,6 +41,10 @@
     key: '',
     model: '',
     field: 'image[]',
+    jsonField: 'image',
+    geminiAuth: 'google',
+    sizeMode: 'pixels',
+    responseFormat: '',
     proto: 'edits',
     proxy: false,
   };
@@ -149,7 +153,7 @@
   const modelOf = (settings = cfg) =>
     settings.prov === 'local' && localPreset
       ? settings.checkpoint
-      : (settings.model || '').trim() || PROV[settings.prov].model;
+      : (settings.model || '').trim() || (settings.prov === 'custom' && settings.proto === 'apimart' ? 'gpt-image-2' : PROV[settings.prov].model);
 
   const provLabel = () =>
     configured()
@@ -159,6 +163,7 @@
   function configError(settings) {
     if (settings.prov === 'local') return localPreset && !settings.checkpoint ? '请先测试连接并选择本机模型' : '';
     if (settings.prov === 'custom' && !settings.base) return '自定义中转需要填写 Base URL';
+    if (settings.prov === 'custom' && settings.proto === 'chat' && settings.proxy) return '聊天生图仅支持直连，请关闭本站代理。';
     if (!settings.base) return '';
     const allowHttp = settings.prov === 'custom';
     try {
@@ -227,7 +232,8 @@
   function poseGroups(poses) {
     const groups = [];
     for (const ref of poses) {
-      const item = A.ITEMS[ref.k];
+      const item = ref.k ? A.ITEMS[ref.k] : null;
+      if (!item) { groups.push([ref]); continue; }
       const mate = A.poseCounterpart(item, ref.ai ?? item.ai);
       const partner = mate && groups.find(group => {
         const first = group[0];
@@ -254,28 +260,37 @@
 
   function poseInstructions(groups, poseNumbers, en, sheet) {
     const roleOf = ref => {
-      const depth = A.ITEMS[ref.k].type === 'depth';
-      const kind = en ? (depth ? 'depth map' : 'pose sketch') : (depth ? '深度图' : '姿势线稿');
+      const item = ref.k ? A.ITEMS[ref.k] : null;
+      const kind = !item
+        ? (en ? 'pose reference' : '姿势参考图')
+        : item.type === 'depth'
+          ? (en ? 'depth map' : '深度图')
+          : (en ? 'pose sketch' : '姿势线稿');
       return en ? `${poseNumbers.get(ref)} (${kind})` : `${poseNumbers.get(ref)}（${kind}）`;
     };
     const details = groups.map((group, idx) => {
       const refs = group.map(roleOf).join(en ? ' + ' : '＋');
       const desc = poseDesc(group[0], en);
-      const pairing = group.length === 2
-        ? (en ? ' together show the same pose and camera angle: ' : '对应同一动作和机位：')
-        : (en ? ': ' : '：');
-      return (sheet ? `(${idx + 1}) ` : '') + refs + pairing + desc;
+      const body = desc
+        ? refs + (group.length === 2
+            ? (en ? ' together show the same pose and camera angle: ' : '对应同一动作和机位：')
+            : (en ? ': ' : '：')) + desc
+        : refs;
+      return (sheet ? `(${idx + 1}) ` : '') + body;
     });
     const prefix = en
       ? (sheet ? `Pose: draw ${groups.length} panels in one image, one per pose, with the same subject and outfit, even spacing and no text. ` : 'Pose: ')
       : (sheet ? `姿势：在同一张图中画 ${groups.length} 格，每格对应一个姿势，人物与服装保持一致，均匀留白，不写文字。` : '姿势：');
-    const types = new Set(groups.flat().map(ref => A.ITEMS[ref.k].type));
+    const types = new Set(groups.flat().map(ref => (ref.k ? A.ITEMS[ref.k]?.type : 'custom')));
     const guides = [];
     if (types.has('pose')) {
       guides.push(en ? 'Use the sketch for body posture, weight and limb placement. Omit its guide lines.' : '按线稿还原身体姿态、重心和四肢位置，省略辅助线。');
     }
     if (types.has('depth')) {
       guides.push(en ? 'Use the depth map for near/far relationships and occlusion. Render natural colors and lighting.' : '按深度图还原肢体前后关系和遮挡，成图使用自然色彩与光照。');
+    }
+    if (types.has('custom')) {
+      guides.push(en ? 'Match the body posture, weight, orientation and limb placement from the uploaded pose reference image.' : '按上传的姿势参考图还原身体姿态、重心、朝向和四肢位置。');
     }
     return prefix + details.join(en ? '; ' : '；') + (en ? '. ' : '。') + guides.join(en ? ' ' : '');
   }
@@ -504,6 +519,16 @@
     return ru.get(blob);
   };
 
+  function setResults(records) {
+    const visible = new Set(records.flatMap(r => [r.before, r.after]));
+    for (const [blob, url] of ru) {
+      if (visible.has(blob)) continue;
+      URL.revokeObjectURL(url);
+      ru.delete(blob);
+    }
+    W.results = records;
+  }
+
   function chosenBoardRefs() {
     return [
       ...W.persons.map(ref => ['portrait', ref]),
@@ -727,7 +752,9 @@
     }
   };
 
+  let preparingUploads = 0;
   function missingRequirements() {
+    if (preparingUploads) return ['等待参考图处理完成'];
     const ready =
       allSelectedCount() ||
       $('#wbExtra').value.trim() ||
@@ -740,10 +767,8 @@
   function updateStart() {
     const need = missingRequirements();
     const button = $('#wbGo');
-    if (!W.busy) {
-      button.disabled = !!need.length;
-      button.title = need.length ? '请先' + need.join('、') : '';
-    }
+    button.disabled = !!need.length;
+    button.title = need.length ? '请先' + need.join('、') : '';
     window.PoseWearCanvas?.syncMeta?.();
     return need;
   }
@@ -757,6 +782,72 @@
   }
 
   const nJobs = () => (W.bm === 'each' ? Math.max(1, poseGroups(W.poses).length) : 1) * (+$('#wbN').value || 1);
+
+  // Keep the native values shared by drafts, recipes, the canvas and generation.
+  function optionButtons(group, select, label) {
+    group.innerHTML = [...select.options].map(({ value }) =>
+      `<button type="button" data-value="${value}">${label(value)}</button>`
+    ).join('');
+    group.onclick = event => {
+      const button = event.target.closest('[data-value]');
+      if (!button || select.value === button.dataset.value) return;
+      select.value = button.dataset.value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    return () => {
+      for (const button of group.children) {
+        const selected = button.dataset.value === select.value;
+        button.setAttribute('aria-pressed', selected);
+        button.classList.toggle('on', selected);
+      }
+    };
+  }
+
+  const syncCounts = optionButtons($('#wbCounts'), $('#wbN'), value => value);
+  const syncRatios = optionButtons($('#wbRatios'), $('#wbAR'), value => {
+    let shape = '<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M12 8l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/>';
+    if (value !== 'auto') {
+      const [w, h] = value.split(':').map(Number);
+      const scale = 19 / Math.max(w, h);
+      shape = `<rect x="${12-w*scale/2}" y="${12-h*scale/2}" width="${w*scale}" height="${h*scale}" rx="2"/>`;
+    }
+    return `<svg class="wb-icon" viewBox="0 0 24 24" aria-hidden="true">${shape}</svg>${value === 'auto' ? '自动' : value}`;
+  });
+
+  const styles = $('#wbStyles');
+  const featured = ['keep', 'studio', 'street', 'film', 'anime', 'cyber'];
+  const presets = [...featured, ...STYLES.map(([id]) => id).filter(id => !featured.includes(id))];
+  styles.innerHTML = presets.map(id => {
+    const [, label] = STYLES.find(([key]) => key === id);
+    return `<button type="button" class="chip" data-style="${id}">
+      <svg class="style-art" aria-hidden="true"><use href="${styles.dataset.sprite}#${id}"/></svg>
+      <span>${label}</span><svg class="wb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg></button>`;
+  }).join('');
+  function syncStyles() {
+    const expanded = $('#wbShowStyles').getAttribute('aria-expanded') === 'true';
+    // Keep the selected preset visible when collapsing the full list.
+    const visible = new Set(featured);
+    if (!visible.has(W.style) && presets.includes(W.style)) {
+      visible.delete(featured.at(-1));
+      visible.add(W.style);
+    }
+    for (const button of styles.children) {
+      const id = button.dataset.style;
+      button.hidden = !expanded && !visible.has(id);
+      button.classList.toggle('on', id === W.style);
+      button.setAttribute('aria-pressed', id === W.style);
+    }
+  }
+  $('#wbShowStyles').onclick = event => {
+    const button = event.currentTarget;
+    const expand = button.getAttribute('aria-expanded') !== 'true';
+    button.setAttribute('aria-expanded', expand);
+    button.querySelector('span').textContent = expand ? '收起' : '全部 12';
+    syncStyles();
+  };
+  $('.st-r .adv').addEventListener('toggle', ({ target }) => {
+    if (target.open) target.scrollIntoView({ block: 'nearest' });
+  });
 
   function render() {
     W.extraRefs = orderedExtraRefs(W.extraRefs);
@@ -788,14 +879,17 @@
     $('#wbBatch').hidden = poseGroups(W.poses).length < 2;
     $$('[data-bm]').forEach(b => b.classList.toggle('on', b.dataset.bm === W.bm));
     $('#wbAllAng').hidden = W.poses.length !== 1 || !A.ITEMS[(W.poses[0] || {}).k];
-    $('#wbStyles').innerHTML = STYLES.map(s => `<button class="chip ${W.style === s[0] ? 'on' : ''}" data-style="${s[0]}">${s[1]}</button>`).join('');
+    syncStyles();
+    syncRatios();
+    syncCounts();
     $('#wbKeepBg').checked = W.keepBg;
     $('#wbKeepBg').closest('label').hidden = G || !hasPerson();
     $$('[data-pl]').forEach(b => b.classList.toggle('on', b.dataset.pl === W.pl));
 
     const ok = configured();
     $('#wbDot').className = 'dot' + (ok ? ' on' : '');
-    $('#wbProv').textContent = provLabel() || '未配置 API';
+    $('#wbProv').textContent = provLabel() || '配置 API';
+    $('#wbCfg').title = provLabel() || '配置 API';
     $('#wbDot2').className = 'dot' + (ok ? ' on' : '');
     $('#wbProv2').textContent = ok ? PROV[cfg.prov].name : '未配置 API';
 
@@ -810,14 +904,14 @@
     }
 
     const jobs = nJobs();
-    if (!W.busy) $('#wbGo').textContent = '生成';
+    $('#wbTotal').textContent = `${jobs} 张`;
     $('#wbEst').textContent = `将生成 ${jobs} 张`;
     updateStart();
     paintBoard();
     SV('wbSel', {
       r: W.persons.filter(p => p.k).map(p => p.k),
       g: W.garments.filter(g => g.kind === 'lib').map(g => (g.ai == null ? g.k : [g.k, g.ai])),
-      p: W.poses.map(p => [p.k, p.ai]),
+      p: W.poses.filter(p => p.kind !== 'file' && p.k).map(p => [p.k, p.ai]),
       e: W.exprs.map(e => [e.k, e.ai]),
       x: W.extraRefs.filter(x => x.kind !== 'file' && x.k).map(x => [x.k, x.ai]),
     });
@@ -825,6 +919,19 @@
   }
 
   // ---------- Uploads & Slot Events ----------
+  // A library selection can enable Generate while a dropped photo is still decoding.
+  // Keep the draft ineligible for submission until all its uploads are ready.
+  const trackUploads = handler => async (...args) => {
+    preparingUploads++;
+    updateStart();
+    try {
+      await handler(...args);
+    } finally {
+      preparingUploads--;
+      updateStart();
+    }
+  };
+
   const libPortrait = ref => ({ kind: 'portrait', k: ref.k, url: A.ITEMS[ref.k].m });
 
   function addPortrait(it) {
@@ -834,7 +941,7 @@
     toast(W.mode === 'gen' ? '已设为脸部参考（生成时保持这张脸）' : '已设为人物照片');
   }
 
-  async function addPersons(fileList) {
+  const addPersons = trackUploads(async fileList => {
     const files = [...fileList].filter(f => /^image\//.test(f.type));
     if (!files.length) return toast('请选择图片文件');
     for (const f of files) {
@@ -853,9 +960,9 @@
       }
     }
     render();
-  }
+  });
 
-  async function addGarmentFiles(fileList) {
+  const addGarmentFiles = trackUploads(async fileList => {
     const files = [...fileList].filter(f => /^image\//.test(f.type));
     if (!files.length) return toast('请选择图片文件');
     for (const file of files) {
@@ -874,9 +981,30 @@
       }
     }
     render();
-  }
+  });
 
-  async function addExtraFiles(fileList, type) {
+  const addPoseFiles = trackUploads(async fileList => {
+    const files = [...fileList].filter(f => /^image\//.test(f.type));
+    if (!files.length) return toast('请选择图片文件');
+    for (const file of files) {
+      if (W.poses.length >= 6) {
+        toast('最多选择 6 张姿势参考图');
+        break;
+      }
+      const url = URL.createObjectURL(file);
+      try {
+        const result = await toJpeg(url, 1280);
+        W.poses.push(fileItem(result.blob, file.name, 'pose'));
+      } catch {
+        toast('无法读取姿势图');
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    render();
+  });
+
+  const addExtraFiles = trackUploads(async (fileList, type) => {
     const files = [...fileList].filter(f => /^image\//.test(f.type));
     if (!files.length) return toast('请选择图片文件');
     const limitMsg = type === 'hair' ? '最多 2 张发型参考图' : '最多 2 张场景参考图';
@@ -897,7 +1025,7 @@
       }
     }
     render();
-  }
+  });
 
   const bindDrop = (el, fn) => {
     if (!el) return;
@@ -907,11 +1035,13 @@
   };
   bindDrop($('.person-step'), addPersons);
   bindDrop($('.garment-step'), addGarmentFiles);
+  bindDrop($('.pose-step'), addPoseFiles);
   bindDrop($('.hair-step'), files => addExtraFiles(files, 'hair'));
   bindDrop($('.scene-step'), files => addExtraFiles(files, 'scene'));
 
   $('#wbFile').onchange = e => { addPersons(e.target.files); e.target.value = ''; };
   $('#wbGFile').onchange = e => { addGarmentFiles(e.target.files); e.target.value = ''; };
+  if ($('#wbPoseFile')) $('#wbPoseFile').onchange = e => { addPoseFiles(e.target.files); e.target.value = ''; };
   if ($('#wbHairFile')) $('#wbHairFile').onchange = e => { addExtraFiles(e.target.files, 'hair'); e.target.value = ''; };
   if ($('#wbSceneFile')) $('#wbSceneFile').onchange = e => { addExtraFiles(e.target.files, 'scene'); e.target.value = ''; };
   for (const label of $$('.upload-link')) {
@@ -993,6 +1123,21 @@
     render();
   };
   $('#wbPrompt').oninput = () => { W.dirty = true; saveDraft(); updateStart(); };
+  const promptDialog = $('#wbPromptDialog');
+  $('#wbExpandPrompt').onclick = () => {
+    promptDialog.returnValue = '';
+    $('#wbPromptDraft').value = $('#wbPrompt').value;
+    promptDialog.showModal();
+  };
+  promptDialog.onclose = () => {
+    const prompt = $('#wbPrompt');
+    const draft = $('#wbPromptDraft');
+    if (promptDialog.returnValue === 'save' && prompt.value !== draft.value) {
+      prompt.value = draft.value;
+      prompt.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    draft.value = '';
+  };
   $('#wbExtra').oninput = () => { reprompt(); saveDraft(); updateStart(); };
   if ($('#wbNeg')) $('#wbNeg').oninput = () => { reprompt(); saveDraft(); updateStart(); };
   if ($('#wbNegFill')) {
@@ -1065,6 +1210,7 @@
     for (const p of W.poses) {
       const it = p.k && A.ITEMS[p.k];
       if (it) parts.push(A.prompt({ ...it, ai: p.ai ?? it.ai }, 'en'));
+      else parts.push('custom pose from reference image');
     }
     for (const e of W.exprs) {
       const it = e.k && A.ITEMS[e.k];
@@ -1505,6 +1651,22 @@
     field.value = files.includes(selected) ? selected : '';
   }
 
+  function relayFields() {
+    const custom = $('[name=prov]:checked').value === 'custom';
+    const proto = $('#cfProto').value;
+    $('#cfProtoW').hidden = !custom;
+    $('#cfFieldW').hidden = !custom || proto !== 'edits';
+    $('#cfJsonFieldW').hidden = !custom || proto !== 'json';
+    $('#cfGeminiAuthW').hidden = !custom || proto !== 'gemini';
+    $('#cfSizeModeW').hidden = $('#cfResponseFormatW').hidden = !custom || !['json', 'edits'].includes(proto);
+    if (custom) {
+      $('#cfModel').placeholder = proto === 'apimart' ? 'gpt-image-2' : PROV.custom.model;
+      $('#cfHelp').textContent = proto === 'apimart'
+        ? 'APIMart 会先返回任务编号。应用将自动查询结果，请勿重复提交。建议开启本站代理。'
+        : '直连时，浏览器将密钥和图片发给填写的地址；启用本站代理后经本站转发。http/https 与任意端口均可。';
+    }
+  }
+
   function cfgFill(settings) {
     cancelConnectionCheck();
     const preset = settings.prov === 'local' && localPreset;
@@ -1527,16 +1689,20 @@
     $('#cfModels').innerHTML = P.models.map(m => `<option value="${m}">`).join('');
     $('#cfField').value = settings.field;
     $('#cfProto').value = settings.proto;
-    $('#cfProtoW').hidden = settings.prov !== 'custom';
-    $('#cfFieldW').hidden = !(settings.prov === 'custom' && settings.proto === 'edits');
+    $('#cfJsonField').value = settings.jsonField;
+    $('#cfGeminiAuth').value = settings.geminiAuth;
+    $('#cfSizeMode').value = settings.sizeMode;
+    $('#cfResponseFormat').value = settings.responseFormat;
     const presetsWrap = $('#cfPresetsW');
     if (presetsWrap) {
       presetsWrap.hidden = settings.prov !== 'custom';
       const presetsBox = $('#cfPresets');
       if (presetsBox && relayPresets.length) {
+        const fixedBase = relayPresets.find(p => p.base && p.base === settings.base);
         presetsBox.innerHTML = relayPresets
           .map(p => {
-            const on = settings.proto === p.proto && (settings.model || '') === p.model;
+            const on = settings.proto === p.proto && settings.model === p.model &&
+              (fixedBase ? p === fixedBase : !p.base);
             return `<button type="button" class="chip${on ? ' on' : ''}" data-preset="${esc(p.id)}">${esc(p.label)}</button>`;
           })
           .join('');
@@ -1549,8 +1715,8 @@
         openai: '在 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a> 创建密钥；gpt-image-1 需要已验证的组织。',
         gemini: '在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 免费获取 API Key（AIza 开头）。',
         seedream: '在 <a href="https://console.volcengine.com/ark" target="_blank" rel="noopener">火山方舟控制台</a> 开通 Seedream 模型并创建 API Key；会自动走本站代理。',
-        custom: '直连时，浏览器将密钥和图片发给填写的地址；启用本站代理后经本站转发。http/https 与任意端口均可。',
       })[settings.prov] || '';
+    relayFields();
     $('#cfMsg').textContent = '';
     $('#cfMsg').className = 'fine';
   }
@@ -1563,6 +1729,10 @@
       key: $('#cfKey').value.trim(),
       model: $('#cfModel').value.trim(),
       field: $('#cfField').value,
+      jsonField: $('#cfJsonField').value,
+      geminiAuth: $('#cfGeminiAuth').value,
+      sizeMode: $('#cfSizeMode').value,
+      responseFormat: $('#cfResponseFormat').value,
       proto: $('#cfProto').value,
       proxy: $('#cfProxy').checked,
     };
@@ -1608,17 +1778,37 @@
       if (draft.prov === 'seedream') msg('火山方舟接口不允许浏览器跨域，已开启本站代理');
     };
   });
-  $('#cfProto').onchange = () => { $('#cfFieldW').hidden = $('#cfProto').value !== 'edits'; };
+  $('#cfProto').onchange = relayFields;
+  for (const input of [$('#cfBase'), $('#cfModel'), $('#cfProto')]) {
+    input.addEventListener('input', () => {
+      $$('#cfPresets .on').forEach(el => el.classList.remove('on'));
+    });
+  }
+  $('#cfBase').onchange = () => {
+    if (/^https:\/\/api\.apimart\.ai(?:\/|$)/i.test($('#cfBase').value.trim()) &&
+        ['edits', 'json'].includes($('#cfProto').value)) $('#cfProto').value = 'apimart';
+    relayFields();
+  };
   $('#cfPresets')?.addEventListener('click', e => {
     const btn = e.target.closest('[data-preset]');
     if (!btn) return;
     const preset = relayPresets.find(p => p.id === btn.dataset.preset);
     if (!preset) return;
+    cancelConnectionCheck();
+    const previous = $('#cfBase').value.trim();
+    if (preset.base || relayPresets.some(p => p.base && p.base === previous)) {
+      if (previous !== preset.base) $('#cfKey').value = '';
+      $('#cfBase').value = preset.base;
+    }
     $('#cfProto').value = preset.proto;
     $('#cfModel').value = preset.model;
     $('#cfProxy').checked = !!preset.proxy;
-    if (preset.base) $('#cfBase').value = preset.base;
-    $('#cfFieldW').hidden = preset.proto !== 'edits';
+    $('#cfField').value = defaultConfig.field;
+    $('#cfJsonField').value = defaultConfig.jsonField;
+    $('#cfGeminiAuth').value = defaultConfig.geminiAuth;
+    $('#cfSizeMode').value = defaultConfig.sizeMode;
+    $('#cfResponseFormat').value = defaultConfig.responseFormat;
+    relayFields();
     $$('#cfPresets [data-preset]').forEach(el => el.classList.toggle('on', el === btn));
     if (preset.base) {
       msg(`已应用 ${preset.label} 预设，请填入 API Key`);
@@ -1711,20 +1901,71 @@
   let tick;
   let done = 0;
   let total = 1;
+  const pending = [];
+  let nextBatchId = 0;
+  // One durable row per image, including images in a multi-pose batch. Only the
+  // live queue holds credentials and upload blobs while a task is pending.
+  const liveTasks = new Map();
+  const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), n => n.toString(16).padStart(2, '0')).join('');
+  const tabId = (() => {
+    try { return sessionStorage.pfTaskTab ||= newId(); } catch { return newId(); }
+  })();
+  let lastTime = 0;
+  function newTask(batch, job, settings) {
+    lastTime = Math.max(lastTime + .001, Date.now() + Math.random());
+    return {
+      t: lastTime, localId: 'pf-' + newId(), owner: tabId,
+      prov: settings.prov, model: modelOf(settings), mode: batch.mode,
+      label: job.label, prompt: job.prompt, orig: job.soft ? job.original : null,
+      neutral: job.soft, ratio: batch.ar, lang: batch.lang,
+    };
+  }
+
+  function taskOrigin(settings) {
+    try { return new URL(settings.base || PROV[settings.prov].base).origin; }
+    catch { return ''; }
+  }
+
+  function taskChanged() {
+    const badge = $('#taskCount');
+    badge.hidden = !liveTasks.size;
+    badge.textContent = liveTasks.size || '';
+    const first = liveTasks.values().next().value;
+    $('#wbTaskLink').title = first?.taskId || first?.localId || '';
+    window.HIS?.tasksChanged();
+  }
+
+  function track(task, state) {
+    task.taskState = state;
+    if (state === 'queued' || state === 'running') liveTasks.set(task.t, task);
+    else liveTasks.delete(task.t);
+    // Snapshot now, before the next queue transition. A storage error must not stop generation.
+    save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+    taskChanged();
+  }
+
+  function resumeTask(task) {
+    if (!task.taskId || task.after || liveTasks.has(task.t) || task.taskState === 'expired') return;
+    if (!configured() || cfg.prov !== task.prov || !task.origin || taskOrigin(cfg) !== task.origin) {
+      toast('请先切换到原来的服务商和 API 地址');
+      return;
+    }
+    const job = { prompt: task.prompt, original: task.orig || task.prompt, set: [], soft: task.neutral, label: task.label };
+    const batch = { jobs: [job], mode: task.mode, ar: task.ratio, lang: task.lang,
+      persons: [], garments: [], exprs: [], extraRefs: [] };
+    return submit({ quick: true, retry: batch, resume: { ...task, owner: tabId } });
+  }
 
   const stage = text => { $('#wbStage1').textContent = text; };
 
   function busy(on) {
     const panel = $('#wbBusy');
-    const go = $('#wbGo');
     const progress = $('#wbProg');
     panel.hidden = !on;
-    go.classList.toggle('run', on);
-    go.disabled = on;
     clearInterval(tick);
-    if (!on) { render(); return; }
-    go.textContent = '生成中…';
-    window.PoseWearCanvas?.syncMeta?.();
+    $('#wbAction').textContent = on ? '加入队列' : '生成图片';
+    updateStart();
+    if (!on) return;
     const started = Date.now();
     const update = () => {
       progress.max = total;
@@ -1737,6 +1978,57 @@
   }
 
   let retryBatch = null;
+
+  function queueStatus() {
+    $('#wbQueued').textContent = pending.length ? window.PWLocale.t('排队中') + ' ' + pending.length : '';
+    $('#wbStop').textContent = pending.length ? '全部取消' : '取消';
+  }
+
+  function settle(entry) {
+    const { outcome } = entry;
+    entry.state = outcome.cancelled ? 'cancelled' : outcome.errs.length ? 'failed' : 'completed';
+    for (const task of entry.tasks) {
+      if (liveTasks.has(task.t)) track(task, outcome.cancelled ? 'cancelled' : 'failed');
+    }
+    // Retaining a handle should not retain credentials or a second copy of the draft.
+    entry.settings = entry.batch = entry.opts = entry.controller = entry.tasks = null;
+    entry.resolve(outcome);
+  }
+
+  function cancelBatch(entry) {
+    if (entry.state === 'running') entry.controller.abort();
+    if (entry.state !== 'queued') return;
+    pending.splice(pending.indexOf(entry), 1);
+    entry.outcome.cancelled = true;
+    settle(entry);
+    queueStatus();
+  }
+
+  function stopAll() {
+    for (const entry of [...pending]) cancelBatch(entry);
+    W.busy?.abort();
+  }
+
+  // Only the active batch prepares references. Queued batches retain the selection,
+  // prompt and settings captured at submission, even if the editor changes.
+  async function startNext() {
+    if (W.busy || !pending.length) return;
+    const entry = pending.shift();
+    W.busy = entry.controller;
+    entry.state = 'running';
+    queueStatus();
+    try {
+      await executeBatch(entry);
+    } catch (error) {
+      entry.outcome.errs.push(error);
+      if (!entry.opts.quick) toast(nice(error));
+    } finally {
+      W.busy = null;
+      settle(entry);
+      if (pending.length) startNext();
+      else busy(false);
+    }
+  }
 
   function jobBatch(opts) {
     const state = opts.selection ? selectionState(opts.selection, opts.lang) : { ...W };
@@ -1759,7 +2051,8 @@
       const prompt = soft ? neutralize(original, state.pl) : original;
       const label = poseGroups(set)
         .map(([ref]) => {
-          const item = A.ITEMS[ref.k];
+          const item = ref.k ? A.ITEMS[ref.k] : null;
+          if (!item) return ref.name || '自定义姿势';
           const view = item.angles[ref.ai ?? item.ai];
           return `${item.zh} · ${view.zh}`;
         })
@@ -1784,7 +2077,7 @@
     return {
       persons: batch.persons.map((p, i) => ({ k: p.k, w: p.w, h: p.h, ...(i ? { blob: imgs[i] } : {}) })),
       garments: batch.garments.map(g => (g.kind === 'file' ? { name: g.name, blob: g.blob } : ref(g))),
-      poses: job.set.map(ref),
+      poses: job.set.map(p => (p.kind === 'file' ? { kind: 'file', type: 'pose', name: p.name, blob: p.blob } : ref(p))),
       exprs: batch.exprs.map(ref),
       extraRefs: batch.extraRefs.map(x => (x.kind === 'file' ? { kind: 'file', type: x.type, name: x.name, blob: x.blob } : ref(x))),
       ar: batch.ar,
@@ -1793,29 +2086,47 @@
     };
   }
 
-  async function run(opts = {}) {
+  function submit(opts = {}) {
     const outcome = { got: [], errs: [], warns: [], unsaved: 0, cancelled: false };
-    if (W.busy) { outcome.errs.push(Error('已有生成任务正在进行')); return outcome; }
+    const rejected = () => ({ id: null, state: 'failed', result: Promise.resolve(outcome), cancel() {} });
     if (!opts.quick && !opts.retry) {
       const need = updateStart();
-      if (need.length) return toast('请先' + need.join('、'));
+      if (need.length) { toast('请先' + need.join('、')); return rejected(); }
     }
     const batch = opts.retry || jobBatch(opts);
-    if (!batch.jobs[0].original.trim()) { outcome.errs.push(Error('选择素材或输入提示词')); return outcome; }
-    if (!configured()) { toast('请先配置你的 API'); cfgOpen(); outcome.nokey = true; return outcome; }
+    if (!batch.jobs[0].original.trim()) { outcome.errs.push(Error('选择素材或输入提示词')); return rejected(); }
+    if (!configured()) { toast('请先配置你的 API'); cfgOpen(); outcome.nokey = true; return rejected(); }
     const invalid = configError(cfg);
-    if (invalid) { outcome.errs.push(Error(invalid)); cfgOpen(); msg(invalid, 1); return outcome; }
+    if (invalid) { outcome.errs.push(Error(invalid)); cfgOpen(); msg(invalid, 1); return rejected(); }
+    const entry = {
+      batch, opts, outcome, settings: { ...cfg }, controller: new AbortController(), state: 'queued',
+      tasks: opts.resume ? [opts.resume] : batch.jobs.map(job => newTask(batch, job, cfg)),
+    };
+    for (const task of entry.tasks) track(task, 'queued');
+    const result = new Promise(resolve => { entry.resolve = resolve; });
+    const handle = {
+      id: ++nextBatchId, result, taskIds: entry.tasks.map(task => task.localId),
+      get state() { return entry.state; },
+      cancel: () => cancelBatch(entry),
+    };
+    pending.push(entry);
+    if (W.busy) queueStatus();
+    else startNext();
+    return handle;
+  }
 
-    const settings = { ...cfg };
-    const controller = new AbortController();
+  const run = opts => submit(opts).result;
+
+  async function executeBatch({ batch, settings, controller, opts, outcome, tasks }) {
     const signal = controller.signal;
-    W.busy = controller;
-    if (!opts.quick) retryBatch = null;
-    $('#wbErr').hidden = true;
-    $('#wbWarn').hidden = true;
+    if (!opts.quick) {
+      retryBatch = null;
+      $('#wbErr').hidden = true;
+      $('#wbWarn').hidden = true;
+    }
     done = 0;
     total = batch.jobs.length;
-    if (!opts.quick) busy(true);
+    busy(true);
     stage('正在准备素材…');
 
     const warnings = new Set();
@@ -1830,7 +2141,9 @@
     let next = 0;
     const worker = async () => {
       while (next < batch.jobs.length && !signal.aborted) {
+        const task = tasks[next];
         const job = batch.jobs[next++];
+        track(task, 'running');
         try {
           const items = [...batch.persons, ...batch.garments, ...job.set, ...batch.exprs, ...batch.extraRefs];
           const imgs = await Promise.all(items.map(imageFor));
@@ -1841,21 +2154,39 @@
           const request = new AbortController();
           const cancel = () => request.abort();
           signal.addEventListener('abort', cancel, { once: true });
-          let timedOut = false;
+          let timedOut = false, taskId = opts.resume?.taskId;
           let result;
-          const timer = setTimeout(() => { timedOut = true; request.abort(); }, window.__TMO || 180000);
+          const timeout = () => { timedOut = true; request.abort(); };
+          let timer = setTimeout(timeout, window.__TMO || (taskId ? 600000 : 180000));
           try {
             result = await generateImage({
+              resumeTaskId: taskId,
               images: imgs,
               prompt: job.prompt,
               signal: request.signal,
               ratio: batch.ar,
               settings,
+              onTask(id) {
+                taskId = id;
+                if (!settings.key || !id.includes(settings.key)) {
+                  task.taskId = id;
+                  task.origin = taskOrigin(settings);
+                  track(task, 'running');
+                }
+                clearTimeout(timer);
+                timer = setTimeout(timeout, window.__TMO || 600000);
+                stage('正在查询生图任务…');
+              },
               model: modelOf(settings),
               checkpoint: localPreset ? settings.checkpoint : null,
             });
             request.signal.throwIfAborted();
           } catch (error) {
+            if (taskId && !signal.aborted && !error.safe) {
+              const detail = timedOut ? window.PWLocale.t('任务查询超时') : nice(error);
+              const id = settings.key ? taskId.split(settings.key).join('***') : taskId;
+              throw Error(window.PWLocale.t('请先在服务商后台核对任务，避免重复提交。') + ' ' + id + '\n' + detail);
+            }
             if (timedOut && !signal.aborted) {
               const e = Error('timeout');
               e.zh = '等了 3 分钟还没有返回。服务商可能正忙，稍后点「重试」。';
@@ -1868,62 +2199,60 @@
           }
 
           if (result.warn) warnings.add(result.warn);
+          const { taskState, owner, origin, ...metadata } = task;
           const rec = {
-            t: Date.now() + Math.random(),
-            prov: settings.prov,
-            model: modelOf(settings),
-            prompt: job.prompt,
-            orig: job.soft ? job.original : null,
-            neutral: job.soft,
-            mode: batch.mode,
-            label: job.label,
+            ...metadata, completedAt: Date.now(),
             before: batch.persons.length ? imgs[0] : null,
             after: result.blob,
-            inputs: recordInputs(batch, job, imgs),
+            inputs: opts.resume ? null : recordInputs(batch, job, imgs),
           };
           outcome.got.push(rec);
-          try { await save(rec); } catch { outcome.unsaved++; }
+          try {
+            await save(rec);
+            liveTasks.delete(task.t);
+            taskChanged();
+          } catch {
+            outcome.unsaved++;
+            track(task, 'unsaved');
+          }
           if (!opts.quick) {
-            W.results = [...retained, ...outcome.got];
+            setResults([...retained, ...outcome.got]);
             show(W.results.length - 1);
           }
         } catch (error) {
           if (signal.aborted) break;
+          track(task, 'failed');
           error.sent = job.prompt;
           outcome.errs.push(error);
           failed.push(job);
         } finally {
           done++;
-          if (opts.onTick) opts.onTick(done, total);
+          try { opts.onTick?.(done, total); } catch (error) { console.error(error); }
         }
       }
     };
 
-    try {
-      await Promise.all(Array.from({ length: Math.min(2, batch.jobs.length) }, worker));
-      outcome.cancelled = signal.aborted;
-      if (outcome.unsaved) warnings.add('生成完成，部分图片未能存入生成记录，请先下载。');
-      if (outcome.got.length) { hist(); window.HIS?.refresh(); }
-      if (signal.aborted) {
-        toast('已取消生成');
-      } else if (outcome.got.length) {
-        toast(outcome.unsaved ? '记录保存失败，请先下载' : outcome.got.length > 1 ? `完成 ${outcome.got.length} 张` : '生成完成');
-      }
-      if (!opts.quick && failed.length) {
-        retryBatch = { ...batch, jobs: failed, retained: [...retained, ...outcome.got] };
-        const error = outcome.errs.find(e => e.safe) || outcome.errs[0];
-        errBox(error, retained.length || outcome.got.length ? `${failed.length} 张生成失败` : '', batch.garments.length > 0);
-      }
-      outcome.warns = [...warnings];
-      if (!opts.quick && warnings.size) {
-        $('#wbWarn').hidden = false;
-        $('#wbWarn').textContent = outcome.warns.join(' ');
-      }
-    } finally {
-      W.busy = null;
-      if (!opts.quick) busy(false);
+    await Promise.all(Array.from({ length: Math.min(2, batch.jobs.length) }, worker));
+    outcome.cancelled = signal.aborted;
+    if (outcome.unsaved) warnings.add('生成完成，部分图片未能存入生成记录，请先下载。');
+    if (outcome.got.length) hist();
+    if (signal.aborted) {
+      toast('已取消生成');
+    } else if (failed.length && pending.length) {
+      toast('生成失败：' + nice(outcome.errs[0]).split('\n')[0]);
+    } else if (outcome.got.length) {
+      toast(outcome.unsaved ? '记录保存失败，请先下载' : outcome.got.length > 1 ? `完成 ${outcome.got.length} 张` : '生成完成');
     }
-    return outcome;
+    if (!opts.quick && failed.length) {
+      retryBatch = { ...batch, jobs: failed, retained: [...retained, ...outcome.got] };
+      const error = outcome.errs.find(e => e.safe) || outcome.errs[0];
+      errBox(error, retained.length || outcome.got.length ? `${failed.length} 张生成失败` : '', batch.garments.length > 0);
+    }
+    outcome.warns = [...warnings];
+    if (!opts.quick && warnings.size) {
+      $('#wbWarn').hidden = false;
+      $('#wbWarn').textContent = outcome.warns.join(' ');
+    }
   }
 
   function errBox(e, head, hasGarment) {
@@ -1987,7 +2316,7 @@
 
   $('#wbGo').onclick = () => run();
   $('#wbAgain').onclick = () => run();
-  $('#wbStop').onclick = () => W.busy?.abort();
+  $('#wbStop').onclick = stopAll;
 
   // ---------- Result Display & Comparison ----------
   function setX(x) {
@@ -2086,7 +2415,7 @@
       if (!Object.hasOwn(PROV, incoming.prov) || ['base', 'key', 'model', 'checkpoint'].some(k => incoming[k] != null && typeof incoming[k] !== 'string')) {
         throw Error();
       }
-      cfgFill({ ...cfg, ...incoming, key: incoming.key || '' });
+      cfgFill({ ...defaultConfig, ...incoming, key: incoming.key || '' });
       msg('已读入设置，点击保存后生效');
     } catch {
       msg('导入失败：文件格式不正确', 1);
@@ -2134,19 +2463,81 @@
     });
   };
 
-  async function save(rec) {
-    await tx('readwrite', store => {
-      store.put(rec);
-      const keys = store.getAllKeys();
-      keys.onsuccess = () => keys.result.slice(0, -200).forEach(key => store.delete(key));
+  const lifetime = 72 * 60 * 60 * 1000;
+  const expiry = rec => (rec.completedAt || rec.t) + lifetime;
+  const save = rec => tx('readwrite', store => store.put(rec));
+  const hiddenHistory = new Set();
+  let expiryTimer;
+
+  function archive(rec) {
+    // Uploaded references can be nested in inputs. Keep only non-image generation metadata.
+    const { t, completedAt, localId, taskId, prov, model, mode, prompt, orig, neutral, label } = rec;
+    return { t, completedAt, localId, taskId, prov, model, mode, prompt, orig, neutral, label,
+      ratio: rec.ratio || rec.inputs?.ar, lang: rec.lang || rec.inputs?.lang, taskState: 'expired' };
+  }
+
+  async function records() {
+    const now = Date.now();
+    let deadline = Infinity;
+    const list = await tx('readwrite', store => {
+      const query = store.getAll();
+      query.onsuccess = () => {
+        query.result.forEach((rec, i) => {
+          if (!rec.after) return;
+          if (expiry(rec) > now) {
+            deadline = Math.min(deadline, expiry(rec));
+            return;
+          }
+          query.result[i] = archive(rec);
+          store.put(query.result[i]);
+          hiddenHistory.delete(rec.t);
+        });
+      };
+      return query;
     });
+    clearTimeout(expiryTimer);
+    if (Number.isFinite(deadline)) expiryTimer = setTimeout(expireHistory, Math.max(1, deadline - Date.now()));
+    return list;
+  }
+
+  function expireHistory() {
+    const now = Date.now();
+    if (W.results.some(r => expiry(r) <= now)) {
+      setResults(W.results.filter(r => expiry(r) > now));
+      if (W.results.length) show(0);
+      else {
+        $('#wbAfter').removeAttribute('src');
+        $('#wbBefore').removeAttribute('src');
+        $('#wbRes').replaceChildren();
+        W.view = 'board';
+        paintBoard();
+      }
+    }
+    window.dispatchEvent(new CustomEvent('posewear:expire', { detail: now - lifetime }));
+    hist();
+    window.HIS?.refresh();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && W.hist?.some(r => expiry(r) <= Date.now())) expireHistory();
+  });
+
+  async function restoreTasks() {
+    for (const task of await records()) {
+      if (task.owner !== tabId || liveTasks.has(task.t) || !['running', 'queued'].includes(task.taskState)) continue;
+      if (task.taskId && expiry(task) > Date.now() && configured() && cfg.prov === task.prov && taskOrigin(cfg) === task.origin) {
+        resumeTask(task);
+      } else {
+        // A synchronous POST without a provider ID cannot safely be repeated.
+        track(task, 'interrupted');
+      }
+    }
   }
 
   let histUrls = [];
   async function hist() {
     let list;
     try {
-      list = await tx('readonly', s => s.getAll());
+      list = (await records()).filter(r => r.after && !hiddenHistory.has(r.t));
     } catch {
       $('#wbHist').textContent = '无法读取生成记录，请检查浏览器存储权限';
       return;
@@ -2162,7 +2553,7 @@
             histUrls.push(url);
             const titleText = new Date(r.t).toLocaleString('zh-CN') + (r.label ? ' · ' + r.label : '');
             const timeText = new Date(r.t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-            return `<button data-t="${r.t}" title="${esc(titleText)}"><img src="${url}" alt="历史结果"><span>${r.mode === 'gen' ? '生图' : '试穿'} · ${esc(timeText)}</span><i data-del="${r.t}" aria-label="删除">×</i></button>`;
+            return `<button data-t="${r.t}" title="${esc(titleText)}"><img src="${url}" alt="历史结果"><span>${r.mode === 'gen' ? '生图' : '试穿'} · ${esc(timeText)}</span><i data-del="${r.t}" title="仅从工作台移除" aria-label="仅从工作台移除">×</i></button>`;
           })
           .join('') +
         (list.length > 30 ? `<button class="hist-more" data-go="history" title="查看全部 ${list.length} 条记录"><b>全部</b><small>${list.length}条 ↗</small></button>` : '')
@@ -2174,33 +2565,31 @@
     const delBtn = e.target.closest('[data-del]');
     if (delBtn) {
       e.stopPropagation();
-      const rec = (W.hist || []).find(x => x.t == delBtn.dataset.del);
-      await tx('readwrite', s => s.delete(+delBtn.dataset.del));
+      const t = +delBtn.dataset.del;
+      hiddenHistory.add(t);
       await hist();
-      if (rec) {
-        toast('已删除 1 条记录', async () => {
-          await tx('readwrite', s => s.put(rec));
-          hist();
-        });
-      }
+      toast('已从工作台移除，仍可在「我的」查看', () => {
+        hiddenHistory.delete(t);
+        hist();
+      });
       return;
     }
     const card = e.target.closest('[data-t]');
     if (!card) return;
     const rec = W.hist.find(x => x.t == card.dataset.t);
     if (rec) {
-      W.results = [rec];
+      setResults([rec]);
       show(0, `${(PROV[rec.prov] || { name: rec.prov }).name} · ${rec.model} · ${new Date(rec.t).toLocaleString('zh-CN')}`);
       $('#wbStage').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
     }
   };
   $('#wbHClr').onclick = async () => {
-    const all = W.hist || [];
+    const all = (W.hist || []).map(r => r.t);
     if (!all.length) return toast('还没有生成记录');
-    await tx('readwrite', s => s.clear());
+    all.forEach(t => hiddenHistory.add(t));
     await hist();
-    toast(`已清空 ${all.length} 条记录`, async () => {
-      await tx('readwrite', s => { all.forEach(r => s.put(r)); });
+    toast('已从工作台移除，仍可在「我的」查看', () => {
+      all.forEach(t => hiddenHistory.delete(t));
       hist();
     });
   };
@@ -2213,7 +2602,7 @@
     const groups = { portrait: [], garment: [], pose: [], expr: [], extra: [] };
     for (const ref of refs) {
       const item = A.ITEMS[ref.k];
-      if (item) groups[A.studioSlot(item.type)].push(libItem(ref));
+      if (A.ok(item)) groups[A.studioSlot(item.type)].push(libItem(ref));
     }
     return groups;
   }
@@ -2395,7 +2784,16 @@
     const extraUploads = (inputs?.extraRefs || [])
       .filter(x => x.blob)
       .map(x => fileItem(x.blob, x.name, x.type));
-    W.poses = groups.pose;
+    const savedPoses = inputs?.poses || [];
+    W.poses = savedPoses.length
+      ? savedPoses.flatMap(p =>
+          p.blob
+            ? [fileItem(p.blob, p.name, 'pose')]
+            : A.ITEMS[p.k] && A.studioSlot(A.ITEMS[p.k].type) === 'pose'
+              ? [libItem(p)]
+              : []
+        )
+      : groups.pose;
     W.exprs = groups.expr;
     W.extraRefs = orderedExtraRefs([...groups.extra, ...extraUploads]);
     W.persons = groups.portrait.map(libPortrait);
@@ -2448,11 +2846,11 @@
       extra: $('#wbExtra').value.trim(),
       neg: ($('#wbNeg')?.value || '').trim(),
       prompt: W.dirty ? $('#wbPrompt').value : null,
-      hasLocalUploads: W.persons.some(p => !p.k) || W.garments.some(g => g.kind !== 'lib') || W.extraRefs.some(x => x.kind === 'file'),
+      hasLocalUploads: W.persons.some(p => !p.k) || W.garments.some(g => g.kind !== 'lib') || W.poses.some(p => p.kind === 'file' || !p.k) || W.extraRefs.some(x => x.kind === 'file'),
       refs: {
         r: W.persons.filter(p => p.k).map(p => p.k),
         g: W.garments.filter(g => g.kind === 'lib').map(g => (g.ai == null ? g.k : [g.k, g.ai])),
-        p: W.poses.map(p => [p.k, p.ai]),
+        p: W.poses.filter(p => p.kind !== 'file' && p.k).map(p => [p.k, p.ai]),
         e: W.exprs.map(e => [e.k, e.ai]),
         x: W.extraRefs.filter(x => x.kind !== 'file' && x.k).map(x => [x.k, x.ai]),
       },
@@ -2586,20 +2984,24 @@
     db: {
       tx,
       save,
-      hist: () => tx('readonly', s => s.getAll()),
+      hist: async () => (await records()).filter(r => r.after),
+      records,
       del: t => tx('readwrite', s => s.delete(t)),
       clear: () => tx('readwrite', s => s.clear()),
       put: r => tx('readwrite', s => s.put(r)),
       refreshHist: hist,
     },
+    activeTasks: () => [...liveTasks.values()],
+    resumeTask,
     quick: opts => run({ ...opts, quick: true }),
+    submit: opts => submit({ ...opts, quick: true }),
     cfgOpen,
     exportBoardPng,
     copyBoardPng,
     formatPrompt,
     nice,
     busy: () => !!W.busy,
-    stop: () => W.busy?.abort(),
+    stop: stopAll,
     configured,
     provLabel,
     setSel,
@@ -2608,6 +3010,7 @@
     openPicker: (type, sink) => { pkSink = sink; picker(type); },
   };
 
+  restoreTasks().catch(() => toast('无法读取生成记录，请检查浏览器存储权限'));
   if (document.body.classList.contains('studio')) WB.show();
   if (location.hash === '#studio') {
     const resetScroll = () => scrollTo(0, 0);

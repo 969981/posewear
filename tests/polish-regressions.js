@@ -301,7 +301,7 @@ async function run() {
     await page.selectOption('#uiLocale', 'ja');
     await page.waitForFunction(() => document.documentElement.lang === 'ja');
     assert.equal(await page.locator('#histFilter [data-hf=all]').textContent(), 'すべて');
-    assert.equal(await page.locator('#histQ').getAttribute('placeholder'), 'プロンプトやモデルを検索…');
+    assert.equal(await page.locator('#histQ').getAttribute('placeholder'), 'タスクID・プロンプト・モデルを検索…');
     assert.equal(await page.locator('#sketchBtn span').textContent(), 'クロッキー');
 
     assert.deepEqual(errors, []);

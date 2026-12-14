@@ -290,6 +290,9 @@
   function init(appApi) {
     app = appApi;
     $('#qKbd')?.addEventListener('click', open);
+    $('#navCommands')?.addEventListener('click', open);
+    const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+    document.querySelectorAll('.top .q-kbd').forEach(key => { key.textContent = shortcut; });
     $('#cmdQ')?.addEventListener('input', () => {
       activeIndex = 0;
       render();
