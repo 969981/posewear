@@ -6860,6 +6860,10 @@ html:lang(tr) .st-r .hl:empty::before {
   flex: 1;
 }
 
+#cfKey.key-mask {
+  -webkit-text-security: disc;
+}
+
 .tg {
   display: flex;
   gap: 10px;
