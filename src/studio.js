@@ -815,12 +815,15 @@
   });
 
   const styles = $('#wbStyles');
+  if (styles.dataset.sprite) {
+    styles.style.setProperty('--style-sprite', `url("${new URL(styles.dataset.sprite, document.baseURI).pathname}")`);
+  }
   const featured = ['keep', 'studio', 'street', 'film', 'anime', 'cyber'];
   const presets = [...featured, ...STYLES.map(([id]) => id).filter(id => !featured.includes(id))];
   styles.innerHTML = presets.map(id => {
     const [, label] = STYLES.find(([key]) => key === id);
     return `<button type="button" class="chip" data-style="${id}">
-      <svg class="style-art" aria-hidden="true"><use href="${styles.dataset.sprite}#${id}"/></svg>
+      <span class="style-art" aria-hidden="true"></span>
       <span>${label}</span><svg class="wb-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg></button>`;
   }).join('');
   function syncStyles() {

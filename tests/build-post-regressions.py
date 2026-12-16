@@ -36,12 +36,12 @@ def _check_static_invariants():
     index_html = (ROOT / 'src/index.html').read_text(encoding='utf-8')
     referenced = set(re.findall(r'<script\b[^>]*\bsrc="([^":/]+\.js)"', index_html))
     referenced |= set(re.findall(r'<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^":/]+\.css)"', index_html))
-    referenced |= set(re.findall(r'data-sprite="([^":/]+\.svg)"', index_html))
+    referenced |= set(re.findall(r'data-sprite="([^":/]+\.(?:svg|webp))"', index_html))
     client_set = set(post.CLIENT_FILES)
     _assert(referenced == client_set, f'CLIENT_FILES mismatch with src/index.html: missing={referenced - client_set}, extra={client_set - referenced}')
 
     sw_text = (ROOT / 'src/sw.js').read_text(encoding='utf-8')
-    sw_precache = set(re.findall(r"'([^']+\.(?:js|css|svg))'", sw_text))
+    sw_precache = set(re.findall(r"'([^']+\.(?:js|css|svg|webp))'", sw_text))
     _assert(client_set <= sw_precache, f'src/sw.js PRECACHE missing client files: {client_set - sw_precache}')
 
 
