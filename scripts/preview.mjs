@@ -14,7 +14,7 @@ const release = new URL(publishedSite).origin;
 const media = 'https://pwimg.0vo.pro';
 const port = Number(process.env.PORT || 8787);
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml',
-  '.png':'image/png','.webmanifest':'application/manifest+json','.json':'application/json'};
+  '.png':'image/png','.webp':'image/webp','.webmanifest':'application/manifest+json','.json':'application/json'};
 const catalogs = catalogNames;
 let snapshot;
 const statNames = {poses:'pose',depths:'depth',costumes:'cos',anime:'ani',portraits:'por',expressions:'exp',
