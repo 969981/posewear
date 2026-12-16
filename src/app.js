@@ -899,7 +899,7 @@
   const trayDraft = LS('trayDraft');
   let tgAutoPrompt = '';
   let tgEdited = trayDraft?.prompt != null;
-  let tgBusy = false;
+  const trayJobs = new Set();
   let tgRecs = [];
   let tgUrls = [];
   let tgCur = 0;
@@ -1016,18 +1016,17 @@
       $('#stT').focus({ preventScroll: true });
     }
   };
-  $('#tgStop').onclick = () => window.WB?.stop();
+  $('#tgStop').onclick = () => {
+    for (const job of trayJobs) job.cancel();
+  };
   $('#tgGo').onclick = async () => {
-    if (tgBusy || !window.WB) return;
+    if (!window.WB) return;
     if (!WB.configured()) return WB.cfgOpen();
     if (!visibleSelection().length && !$('#tgPrompt').value.trim()) return $('#tgPrompt').focus();
     tgSync();
-    tgBusy = true;
     const go = $('#tgGo');
-    go.disabled = true;
-    go.textContent = '生成中…';
+    go.textContent = '加入队列';
     $('#tgStop').hidden = false;
-    tgStat('正在准备素材…');
     const pv = $('#tgPrompt').value.trim();
     const opts = {
       selection: traySelection(),
@@ -1037,8 +1036,13 @@
       onTick: (d, t) => tgStat(`生成中… 已完成 ${d} / ${t}`),
     };
     if (pv) opts.prompt = pv;
+    let job;
     try {
-      const r = await WB.quick(opts);
+      job = WB.submit(opts);
+      trayJobs.add(job);
+      $('#tgStop').textContent = trayJobs.size > 1 ? '全部取消' : '停止';
+      tgStat(job.state === 'queued' ? window.PWLocale.t('排队中') + ' · #' + job.id : '正在准备素材…');
+      const r = await job.result;
       if (r.got.length) {
         tgRecs = r.got;
         tgRender();
@@ -1063,10 +1067,11 @@
     } catch (err) {
       tgStat('生成失败：' + (err.message || err));
     } finally {
-      tgBusy = false;
-      go.disabled = false;
-      go.textContent = '生成图片';
-      $('#tgStop').hidden = true;
+      trayJobs.delete(job);
+      $('#tgStop').hidden = !trayJobs.size;
+      $('#tgStop').textContent = trayJobs.size > 1 ? '全部取消' : '停止';
+      if (!trayJobs.size) go.textContent = '生成图片';
+      else tgStat(window.PWLocale.t('生成中…') + ' · ' + trayJobs.size);
     }
   };
 
@@ -1358,7 +1363,7 @@
     $('#favTools').hidden = t !== 'fav';
     $('#clrRec').hidden = t !== 'recent';
     $('#sort').hidden = t === 'recent';
-    $('#q').placeholder = t === 'depth' ? '搜姿势名、系列、分类' : (innerWidth <= 760 ? '搜索' : '搜姿势、颜色、单品');
+    updateSearchHint();
     $('#sort option[value=rank]').hidden = t !== 'portrait';
     if (t !== 'portrait' && st.sort === 'rank') {
       st.sort = 'def';
@@ -2320,7 +2325,11 @@
   });
 
   // ---------- Bootstrap & Public API ----------
-  if (innerWidth <= 760) $('#q').placeholder = '搜索';
+  function updateSearchHint() {
+    $('#q').placeholder = innerWidth <= 760 ? '搜索' : st.tab === 'depth' ? '搜姿势名、系列、分类' : '搜姿势、颜色、单品';
+  }
+  matchMedia('(max-width: 760px)').addEventListener('change', updateSearchHint);
+  updateSearchHint();
   setLang(st.lang, true);
   ageSet(st.adult);
   hdr();

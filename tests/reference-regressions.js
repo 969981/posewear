@@ -78,7 +78,14 @@ async function run() {
     await page.locator('#wbFile').setInputFiles(photo);
     await page.waitForFunction(()=>WB._W.persons.length===1);
     await page.locator('.adv summary').click();
-    await page.locator('#wbPrompt').fill('keep my edit');
+    await page.click('#wbExpandPrompt');
+    await page.fill('#wbPromptDraft','keep my edit');
+    await page.click('#wbPromptDialog [value=save]');
+    await page.waitForFunction(()=>document.querySelector('#wbPrompt').value==='keep my edit');
+    await page.click('#wbExpandPrompt');
+    await page.fill('#wbPromptDraft','discard this edit');
+    await page.keyboard.press('Escape');
+    await page.locator('#wbPromptDialog').waitFor({ state:'hidden' });
     const studio=await copied(page.locator('#wbCopyP'));
     assert.ok(studio.startsWith('keep my edit\n\n'));
     assert.match(studio,/(Image|图) 1 · (Attach|请另附)/);
@@ -86,13 +93,16 @@ async function run() {
     assert.ok(studio.includes(site+outfit.m));
     assert.doesNotMatch(studio,/blob:|data:image|mk1\.png/);
     await page.locator('#wbExtra').fill('Side lighting');
-    await page.locator('#wbN').selectOption('2');
+    await page.click('#wbCounts [data-value="2"]');
+    assert.equal(await page.textContent('#wbTotal'),'2 张');
     await page.locator('#wbAR').selectOption('3:4');
     await page.reload();
     await page.locator('#wbG .pick').waitFor();
     assert.equal(await page.locator('#wbPrompt').inputValue(),'keep my edit');
     assert.equal(await page.locator('#wbN').inputValue(),'2');
     assert.equal(await page.locator('#wbAR').inputValue(),'3:4');
+    assert.equal(await page.getAttribute('#wbRatios [aria-pressed=true]', 'data-value'), '3:4');
+    assert.equal(await page.getAttribute('#wbCounts [aria-pressed=true]', 'data-value'), '2');
     assert.equal(await page.locator('#wbExtra').inputValue(),'Side lighting');
     await page.locator('#wbReP').click();
     await page.reload();
@@ -101,7 +111,7 @@ async function run() {
     assert.doesNotMatch(await page.locator('#wbPrompt').inputValue(),/keep my edit/);
     await page.evaluate(async()=>{
       const after=await (await fetch('icon-192.png')).blob();
-      await WB.db.put({t:1234,after,mode:'gen',prov:'openai',prompt:'saved draft',orig:'original draft',
+      await WB.db.put({t:Date.now()-1000,after,mode:'gen',prov:'openai',prompt:'saved draft',orig:'original draft',
         inputs:{persons:[],garments:[],poses:[{k:'p:turn',ai:1}],exprs:[],lang:'en'}});
     });
     await page.goto('https://posewear.test/#history');

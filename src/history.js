@@ -10,6 +10,7 @@
   const providerName = r => r.prov === 'local' ? (r.model || '本机引擎') : (PROV_NAME[r.prov] || r.prov);
 
   let L = [];
+  let journal = [];
   let filterMode = 'all';
   let filterQuery = '';
   const sel = new Set();
@@ -18,13 +19,13 @@
   let lbUrls = [];
   let opener = null;
 
-  const visibleRecords = () => {
+  const visibleRecords = (list = L) => {
     const words = filterQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return L.filter(r => {
+    return list.filter(r => {
       if (filterMode === 'tryon' && r.mode == 'gen') return false;
       if (filterMode === 'gen' && r.mode != 'gen') return false;
       if (!words.length) return true;
-      const hay = [r.label, r.prompt, r.orig, r.model, providerName(r)].filter(Boolean).join(' ').toLowerCase();
+      const hay = [r.localId, r.taskId, r.label, r.prompt, r.orig, r.model, providerName(r)].filter(Boolean).join(' ').toLowerCase();
       return words.every(w => hay.includes(w));
     });
   };
@@ -68,7 +69,7 @@
   };
 
   const getRecords = async () => {
-    const all = await tx('readonly', s => s.getAll());
+    const all = await window.WB.db.records();
     return all.sort((a, b) => b.t - a.t);
   };
 
@@ -90,19 +91,69 @@
     }
   };
 
-  const clearAll = async () => {
-    if (window.WB?.db?.clear) {
-      await window.WB.db.clear();
-      if (window.WB.db.refreshHist) window.WB.db.refreshHist();
-    } else {
-      await tx('readwrite', s => s.clear());
-    }
+  const clearAll = async rows => {
+    // Never clear an in-flight job or a result that arrived after the click.
+    await tx('readwrite', store => { rows.forEach(r => store.delete(r.t)); });
+    window.WB.db.refreshHist();
   };
+
+  const pending = r => ['queued', 'running'].includes(r.taskState);
+  const statusText = {
+    queued: '排队中', running: '生成中…', failed: '生成失败', interrupted: '查询已中断',
+    cancelled: '已取消', unsaved: '图片保存失败',
+  };
+  function taskCode(r) {
+    const id = r.taskId || r.localId;
+    if (!id) return '';
+    return `<button type="button" class="task-code" data-copy-id="${esc(id)}" title="复制任务编号"><span>任务编号</span><code>${esc(id)}</code></button>`;
+  }
+
+  function taskRow(r) {
+    const active = pending(r);
+    const status = r.taskId && r.taskState === 'running' ? '正在查询生图任务…' : statusText[r.taskState];
+    return `<article class="task-line" data-t="${r.t}">
+      <div class="task-status"><b>${esc(status)}</b><time>${new Date(r.t).toLocaleString()}</time></div>
+      <div class="task-info">${taskCode(r)}
+        <details><summary>${esc([r.model || providerName(r), r.ratio, r.label || r.prompt].filter(Boolean).join(' · '))}</summary>
+          <p>${esc(r.prompt || '')}</p>
+          ${r.orig ? `<p>${esc(r.orig)}</p>` : ''}
+          ${r.taskId && r.localId ? `<code>${esc(r.localId)}</code>` : ''}
+        </details>
+      </div>
+      ${active ? '<button class="sm ghost" data-go="studio">工作台</button>' :
+        `<div class="task-actions">
+          ${r.taskId ? '<button type="button" class="sm" data-task="resume">继续查询</button>' : ''}
+          <button type="button" class="sm ghost" data-task="delete">删除记录</button>
+        </div>`}
+    </article>`;
+  }
+
+  function renderJournal() {
+    const rows = visibleRecords(journal);
+    for (const [selector, active] of [['#histTasks', true], ['#histArchive', false]]) {
+      const target = $(selector);
+      const group = rows.filter(r => pending(r) === active);
+      target.hidden = !group.length;
+      target.innerHTML = group.map(taskRow).join('');
+    }
+    return rows.length;
+  }
+
+  document.addEventListener('click', e => {
+    const copy = e.target.closest('[data-copy-id]');
+    if (copy) return A.copy(copy.dataset.copyId, '任务编号');
+    const button = e.target.closest('[data-task]');
+    if (!button) return;
+    const record = journal.find(r => r.t === +button.closest('[data-t]').dataset.t);
+    if (!record || pending(record)) return;
+    if (button.dataset.task === 'resume') window.WB.resumeTask(record);
+    else if (button.dataset.task === 'delete') delOne(record);
+  });
 
   function updateToolbar() {
     const V = visibleRecords();
-    const total = L.length;
-    const shown = V.length;
+    const total = L.length + journal.length;
+    const shown = V.length + visibleRecords(journal).length;
     const cntEl = $('#histCount');
     if (cntEl) cntEl.innerHTML = total ? (shown === total ? `<b>${total}</b> 条记录` : `<b>${shown}</b> / ${total} 条记录`) : '';
 
@@ -116,9 +167,9 @@
     const visSel = V.filter(r => sel.has(r.t)).length;
     const selAllBox = $('#histSelAll');
     if (selAllBox) {
-      selAllBox.checked = shown > 0 && visSel === shown;
-      selAllBox.indeterminate = visSel > 0 && visSel < shown;
-      selAllBox.disabled = shown === 0;
+      selAllBox.checked = V.length > 0 && visSel === V.length;
+      selAllBox.indeterminate = visSel > 0 && visSel < V.length;
+      selAllBox.disabled = V.length === 0;
     }
 
     const zipBtn = $('#histZip');
@@ -126,7 +177,7 @@
     const expBtn = $('#histExp');
     if (expBtn) expBtn.disabled = selN === 0;
     const clrBtn = $('#histClr');
-    if (clrBtn) clrBtn.disabled = total === 0;
+    if (clrBtn) clrBtn.disabled = !L.length && !journal.some(r => !pending(r));
 
     $$('#histFilter [data-hf]').forEach(b => {
       const on = b.dataset.hf === filterMode;
@@ -167,7 +218,8 @@
     const stats = $('#histStats');
     if (!grid) return;
 
-    if (!L.length) {
+    const tasksShown = renderJournal();
+    if (!L.length && !journal.length) {
       grid.innerHTML = '';
       if (empty) empty.hidden = false;
       if (bar) bar.hidden = true;
@@ -181,7 +233,7 @@
     if (stats) stats.hidden = false;
 
     const V = visibleRecords();
-    if (!V.length) {
+    if (!V.length && !tasksShown) {
       grid.innerHTML = `<div class="hist-nomatch"><p>没有找到匹配的生成记录</p><button type="button" class="sm" id="histResetFilter">显示全部</button></div>`;
       $('#histResetFilter').onclick = () => {
         filterMode = 'all';
@@ -225,6 +277,7 @@
         <div class="hinfo">
           <h3 title="${esc(label)}">${esc(label)}</h3>
           <div class="sub" title="${esc(sub)}">${esc(sub)}</div>
+          ${taskCode(r)}
         </div>
       </article>`;
     }).join('');
@@ -400,6 +453,7 @@
     side.innerHTML = `
       <div class="mu">生成记录 · 第 ${curIndex + 1} / ${V.length} 项</div>
       <h2>${r.mode == 'gen' ? '自由生图' : '虚拟试穿'} · ${esc(prov)}</h2>
+      ${taskCode(r)}
       <div class="mu">${dateStr} · 模型 ${esc(r.model || '默认')}${r.label ? ' · ' + esc(r.label) : ''}</div>
       ${cmpHtml}
       <div class="hlb-refs" id="hlbRefs" hidden></div>
@@ -634,6 +688,8 @@
         metaList.push({
           time: new Date(r.t).toISOString(),
           timestamp: r.t,
+          taskId: r.taskId || r.localId,
+          localId: r.localId,
           mode: r.mode || 'tryon',
           provider: r.prov,
           model: r.model,
@@ -665,9 +721,9 @@
   });
 
   $('#histClr')?.addEventListener('click', async () => {
-    if (!L.length) return toast('还没有生成记录');
-    const oldList = L.slice();
-    await clearAll();
+    const oldList = [...L, ...journal.filter(r => !pending(r))];
+    if (!oldList.length) return toast('还没有生成记录');
+    await clearAll(oldList);
     sel.clear();
     await refresh();
     toast(`已清空 ${oldList.length} 条记录`, async () => {
@@ -680,9 +736,24 @@
     A.setTab('studio');
   });
 
+  function setRecords(rows) {
+    const active = window.WB.activeTasks();
+    const known = new Set(active.map(r => r.t));
+    L = rows.filter(r => r.after);
+    journal = [...active, ...rows.filter(r => !r.after && !known.has(r.t)).map(r =>
+      pending(r) ? { ...r, taskState: 'interrupted' } : r)];
+  }
+
+  let refreshTimer;
+  function tasksChanged() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refresh, 60);
+  }
+
   async function refresh() {
+    const viewing = A.st.tab === 'history' && !$('#lb').hidden ? visibleRecords()[curIndex] : null;
     try {
-      L = await getRecords();
+      setRecords(await getRecords());
     } catch {
       $('#histEmpty').hidden = true;
       $('#histBar').hidden = true;
@@ -697,6 +768,10 @@
       if (!currentKeys.has(k)) sel.delete(k);
     }
     renderGrid();
+    if (viewing && !$('#lb').hidden && A.st.tab === 'history') {
+      curIndex = visibleRecords().findIndex(r => r.t === viewing.t);
+      if (curIndex < 0) A.lbClose(true);
+    }
   }
 
   async function show() {
@@ -711,13 +786,13 @@
     }
     opener = null;
   }
-  window.HIS = { show, refresh, closed, getList: () => L };
+  window.HIS = { show, refresh, tasksChanged, closed, getList: () => L };
 
   // Init badge count on load
   getRecords().then(list => {
-    L = list;
+    setRecords(list);
     const nHist = $('#nHist');
-    if (nHist) nHist.textContent = L.length || '';
+    if (nHist) nHist.textContent = L.length + journal.length || '';
     if (document.body.classList.contains('histview') || location.hash == '#history') {
       show();
     }

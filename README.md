@@ -129,7 +129,7 @@
 
 | 方式 | 适用场景 | 说明 |
 | :--- | :--- | :--- |
-| **云端 API Key** | 开箱即用，支持最新多图编辑模型 | 支持 OpenAI（`gpt-image-2.5` / `1`）、Gemini（`gemini-nano-banana-2.1` / `3.1`）、豆包 Seedream `5.5 / 5.0`，内置 **xAI Grok / FLUX.2 / Qwen-Image / Gemini 中转 / 本机网关** 5 组一键预设；自定义中转支持 `http` / `https` 任意端口直连或代理转发。 |
+| **云端 API Key** | 开箱即用，支持最新多图编辑与后台队列 | 支持 OpenAI（`gpt-image-2.5` / `1`）、Gemini（`gemini-nano-banana-2.1` / `3.1`）、豆包 Seedream `5.5 / 5.0`，内置 **OpenAI Images / xAI Grok / FLUX.2 / Qwen-Image / Gemini 中转 / 本机网关** 6 组预设与 Web Worker 后台排队生图。[中转与队列说明 →](docs/image-relays.md) |
 | **本机引擎** | 隐私优先、零 API 费用 | 直连本机 **ComfyUI** 或 **stable-diffusion.cpp**（`sd-server`），图片不出本机；随仓附带默认图生图、**深度图 ControlNet** 与 **Qwen-Image-Edit 三参考图** API 工作流模板。[配置说明 →](docs/local-engines.md) |
 | **AI 智能体（MCP）** | 交给 Codex / Claude 等智能体自动挑图 | 仓库内置只读 stdio MCP 服务与选图 Skill，智能体可自主检索 12 个图库、挑选精确机位并组装带图链的提示词。[MCP 接入文档 →](mcp/README.md) |
 

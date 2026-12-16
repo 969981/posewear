@@ -129,7 +129,7 @@ Her poz, birebir aynı kamera açısından bir **çizgi eskizi** ve **eşleşen 
 
 | Mod | En Uygun Kullanım | Nasıl Çalışır |
 | :--- | :--- | :--- |
-| **Bulut API Anahtarı** | En hızlı kurulum ve 2026 çoklu görsel modelleri | OpenAI (`gpt-image-2.5` / `1`), Gemini (`gemini-nano-banana-2.1` / `3.1`), Seedream `5.5 / 5.0` veya **5 tek tıkla aktarıcı ön ayarına** (xAI Grok, FLUX.2, Qwen-Image, Gemini Aktarıcı, Yerel Ağ Geçidi) bağlanın. Doğrudan veya site proxy'si üzerinden (`http`/`https`, tüm portlar). |
+| **Bulut API Anahtarı** | Hızlı kurulum, 2026 modelleri ve arka plan kuyruğu | OpenAI (`gpt-image-2.5` / `1`), Gemini (`gemini-nano-banana-2.1` / `3.1`), Seedream `5.5 / 5.0` veya **6 özel aktarıcı ön ayarına** (OpenAI Images, xAI Grok, FLUX.2, Qwen-Image, Gemini Aktarıcı, Yerel Ağ Geçidi) Web Worker arka plan kuyruğuyla bağlanın. [Aktarıcı kılavuzu →](docs/image-relays.md) |
 | **Yerel Motor** | Tam gizlilik ve sıfır API maliyeti | Makinenizdeki **ComfyUI** veya **stable-diffusion.cpp** (`sd-server`) sunucusuna bağlanın. img2img, **ControlNet Depth** ve **3 referanslı Qwen-Image-Edit** ComfyUI şablonlarıyla birlikte gelir. [Kurulum kılavuzu →](docs/local-engines.md) |
 | **Yapay Zeka Ajanı (MCP)** | Codex / Claude içinde otomatik referans arama | Ajanınızın 12 kitaplıkta arama yapması, tam açıları seçmesi ve görsel bağlantılı özetler hazırlaması için salt okunur bir stdio MCP sunucusu ve referans seçme yeteneği içerir. [MCP kılavuzu →](mcp/README.md) |
 
