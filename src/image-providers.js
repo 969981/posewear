@@ -24,7 +24,6 @@ self.PoseWearImageProviders = (() => {
   };
 
   const relayPresets = [
-    { id: 'apimart', label: 'APIMart', base: 'https://api.apimart.ai/v1', proto: 'apimart', model: 'gpt-image-2', proxy: true },
     { id: 'openai', label: 'OpenAI Images', base: '', proto: 'edits', model: 'gpt-image-1', proxy: false },
     { id: 'xai', label: 'xAI Grok', base: 'https://api.x.ai', proto: 'xai', model: 'grok-imagine-image-2.0', proxy: true },
     { id: 'flux', label: 'FLUX.2 中转', base: '', proto: 'json', model: 'flux-2-pro', proxy: false },
@@ -276,7 +275,7 @@ self.PoseWearImageProviders = (() => {
     const body = { model: job.model, prompt: job.prompt, n: 1, ...params };
     if (images.length) {
       const proto = protocol(job.settings);
-      const field = proto === 'apimart' ? 'image_urls' : proto === 'json' ? job.settings.jsonField : 'image';
+      const field = proto === 'json' ? job.settings.jsonField : 'image';
       if (field === 'single' && images.length > 1) throw Error('当前接口仅支持一张参考图。');
       const urls = await Promise.all(images.map(dataURL));
       if (field === 'single') body.image = urls[0];
@@ -316,10 +315,6 @@ self.PoseWearImageProviders = (() => {
       const message = redact(task?.error?.message || task?.message || task?.status || '未知任务状态', settings.key);
       throw safetyError(message, task?.error, id, settings.key) || Error(message);
     }
-  }
-
-  async function generateApimart(job) {
-    return { blob: await generations(job, job.ratio === 'auto' ? {} : { size: job.ratio }) };
   }
 
   async function generateChat(job) {
@@ -403,7 +398,6 @@ self.PoseWearImageProviders = (() => {
       case 'gemini': return generateGemini(job);
       case 'seedream': return generateSeedream(job);
       case 'xai': return generateXai(job);
-      case 'apimart': return generateApimart(job);
       case 'chat': return generateChat(job);
       default: return generateOpenAI(job);
     }

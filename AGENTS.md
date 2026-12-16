@@ -28,8 +28,9 @@
 | `src/canvas.js` | 工作台无限空间画布引擎（`window.PoseWearCanvas`，平移缩放、自由拖拽/缩放参考卡、可注入提示词的导演便签、语义连线、输出节点与专注画布） |
 | `src/references.js` | 浏览器与 MCP 共用选定视角、公开图片地址与复制文本的格式 |
 | `src/i18n.js` | 中英日越土界面词条与语言切换，`pwUiLocale` 独立于提示词设置 |
-| `src/studio.js` | 工作台选材、提示词、生成与结果；对外接口是 `window.WB` |
-| `src/image-providers.js` | 悬浮及完整工作台共用的生图服务商协议、连接测试和错误解析 |
+| `src/studio.js` | 工作台选材（含人物/服装/姿势/发型/场景本地上传）、FIFO 后台生图队列、提示词与结果；对外接口是 `window.WB` |
+| `src/studio-styles.svg` | 工作台右侧 12 款画面风格矢量缩略图雪碧图（由 `post.py` 指纹化并写入 `sw.js` 预缓存） |
+| `src/image-providers.js` | 悬浮及完整工作台共用的同源 Web Worker 生图服务商协议、自定义中转适配、连接测试与错误解析。[中转说明](docs/image-relays.md) |
 | `src/theme.js` | 首屏外观、系统主题与用户选择的同步 |
 | `src/history.js` | 生成记录页（数据在浏览器 IndexedDB `lk-studio` 的 `h` 表，上限 200 条） |
 | `src/extras.js` | `window.X` 工具（下载、ZIP 等）；`src/zip.js` 打包 |

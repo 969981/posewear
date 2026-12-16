@@ -11,17 +11,27 @@ const { origin, serveSite } = require('./fixtures/site');
     await page.click('#wbCfg');
     await page.check('[name=prov][value=custom]');
     await page.fill('#cfKey', 'previous');
-    await page.click('[data-preset=apimart]');
+    await page.click('[data-preset=xai]');
     assert.equal(await page.inputValue('#cfKey'), '');
-    assert.equal(await page.inputValue('#cfBase'), 'https://api.apimart.ai/v1');
-    assert.equal(await page.inputValue('#cfModel'), 'gpt-image-2');
+    assert.equal(await page.inputValue('#cfBase'), 'https://api.x.ai');
+    assert.equal(await page.inputValue('#cfModel'), 'grok-imagine-image-2.0');
     assert.ok(await page.isChecked('#cfProxy'));
     assert.ok(await page.isHidden('#cfFieldW'));
+    await page.click('[data-preset=openai]');
+    assert.equal(await page.inputValue('#cfBase'), '');
+    assert.equal(await page.inputValue('#cfProto'), 'edits');
+    assert.equal(await page.inputValue('#cfModel'), 'gpt-image-1');
+    assert.ok(!(await page.isChecked('#cfProxy')));
+    await page.fill('#cfBase', 'https://relay.example/v1');
     await page.fill('#cfKey', 'fixture-only');
+    await page.selectOption('#cfProto', 'json');
+    await page.selectOption('#cfJsonField', 'image_urls');
+    await page.selectOption('#cfSizeMode', 'ratio');
     await page.click('#cfSave');
     await page.reload();
     await page.waitForFunction(() => window.WB);
-    assert.equal(await page.evaluate(() => WB._cfg.proto), 'apimart');
+    assert.equal(await page.evaluate(() => WB._cfg.proto), 'json');
+    assert.equal(await page.evaluate(() => WB._cfg.jsonField), 'image_urls');
 
     const run = (mode, overrides = {}) => page.evaluate(async ({ mode, overrides }) => {
       const calls = [];
@@ -41,18 +51,17 @@ const { origin, serveSite } = require('./fixtures/site');
           const h = new Headers(opts.headers);
           const body = opts.body instanceof FormData ? Object.fromEntries(opts.body) : opts.body && JSON.parse(opts.body);
           calls.push({ url, target: h.get('x-target-url'), method: opts.method, auth: h.get('Authorization'), body });
-          if (url.startsWith('https://upload.')) throw TypeError('CORS');
-          if (h.get('x-proxy-kind') === 'image') return new Response(image);
+          if (url.startsWith('https://cdn.relay.example/')) return new Response(image, { headers: { 'content-type': 'image/png' } });
           if (mode === 'chat') return Response.json({ choices: [{ message: { content: '![image](' + ref + ')' } }] });
           if (mode === 'gemini') return Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: 'Zml4dHVyZQ==', mimeType: 'image/png' } }] } }] });
-          if (mode === 'bytes') return new Response(image);
+          if (mode === 'bytes') return new Response(image, { headers: { 'content-type': 'image/png' } });
           if (mode === 'json') return Response.json({ data: [{ b64_json: 'Zml4dHVyZQ==' }] });
           if (mode === 'size') return Response.json({ error: { message: 'unsupported size for gpt-image-2' } }, { status: 400 });
           if (opts.method === 'POST') return Response.json({ code: 200, data: [{ status: 'submitted', task_id: 'task_abc' }] });
           if (mode === 'poll400') return Response.json({ error: { message: 'missing image field' } }, { status: 400 });
           if (mode === 'fail') return Response.json({ data: { status: 'failed', error: { message: 'fixture-only denied' } } });
           if (calls.length === 2) return Response.json({ data: { status: 'processing' } });
-          return Response.json({ data: { status: 'completed', result: { images: [{ url: ['https://upload.apimart.ai/f/image/demo.png'] }] } } });
+          return Response.json({ data: { status: 'completed', result: { images: [{ url: ['https://cdn.relay.example/out/demo.png'] }] } } });
         };
         const result = await api.generateImage({
           settings, images: [image], signal: controller.signal, ratio: '2:3', model: settings.model, prompt: 'test',
@@ -74,8 +83,8 @@ const { origin, serveSite } = require('./fixtures/site');
     const { content, calls, task } = await run('task');
     assert.equal(content, 'fixture');
     assert.equal(task, 'task_abc');
-    assert.deepEqual(calls[0].body, { model: 'gpt-image-2', prompt: 'test', size: '2:3', n: 1, image_urls: ['data:image/png;base64,Zml4dHVyZQ=='] });
-    assert.deepEqual(calls.slice(0, 3).map(c => c.target), ['images/generations', 'tasks/task_abc', 'tasks/task_abc'].map(p => 'https://api.apimart.ai/v1/' + p));
+    assert.deepEqual(calls[0].body, { model: 'gpt-image-1', prompt: 'test', size: '2:3', n: 1, image_urls: ['data:image/png;base64,Zml4dHVyZQ=='] });
+    assert.deepEqual(calls.slice(0, 3).map(c => c.url), ['images/generations', 'tasks/task_abc', 'tasks/task_abc'].map(p => 'https://relay.example/v1/' + p));
     assert.ok(calls.slice(0, 3).every(c => c.auth === 'Bearer fixture-only'));
     assert.ok(calls.slice(3).every(c => !c.auth));
     assert.equal(calls.filter(c => c.method === 'POST').length, 1);
@@ -95,14 +104,18 @@ const { origin, serveSite } = require('./fixtures/site');
 
     // Exercise the shared workbench deadline and the browser's real request serialization.
     const requests = [];
-    await page.route(origin + '/api/proxy', async route => {
+    await page.route('https://relay.example/**', async route => {
       const req = route.request();
-      requests.push([req.method(), req.headers()['x-target-url']]);
-      if (req.method() === 'POST') {
-        assert.deepEqual(req.postDataJSON(), { model: 'gpt-image-2', prompt: 'still life', n: 1 });
-        return route.fulfill({ json: { code: 200, data: [{ task_id: 'task_123' }] } });
+      requests.push([req.method(), req.url()]);
+      const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
+      if (req.method() === 'OPTIONS') {
+        return route.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       }
-      return route.fulfill({ json: { data: { status: 'completed', result: { images: [{ url: ['data:image/png;base64,Zml4dHVyZQ=='] }] } } } });
+      if (req.method() === 'POST') {
+        assert.deepEqual(req.postDataJSON(), { model: 'gpt-image-1', prompt: 'still life', size: 'auto', n: 1 });
+        return route.fulfill({ headers, json: { code: 200, data: [{ task_id: 'task_123' }] } });
+      }
+      return route.fulfill({ headers, json: { data: { status: 'completed', result: { images: [{ url: ['data:image/png;base64,Zml4dHVyZQ=='] }] } } } });
     });
     const quick = () => page.evaluate(async () => {
       const result = await WB.quick({ prompt: 'still life', ar: 'auto', n: 1 });
@@ -110,8 +123,8 @@ const { origin, serveSite } = require('./fixtures/site');
     });
     assert.equal((await quick()).count, 1);
     assert.deepEqual(requests, [
-      ['POST', 'https://api.apimart.ai/v1/images/generations'],
-      ['GET', 'https://api.apimart.ai/v1/tasks/task_123']
+      ['POST', 'https://relay.example/v1/images/generations'],
+      ['GET', 'https://relay.example/v1/tasks/task_123']
     ]);
     await page.evaluate(() => { window.__TMO = 500; });
     assert.match((await quick()).error, /task_123.*\n任务查询超时/);

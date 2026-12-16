@@ -1057,7 +1057,7 @@
 
     // Keyboard shortcuts when Studio is active and not typing
     const hasOpenModal = () => ['#pk', '#cfg', '#recipeBox', '#helpBox', '#cmdPal', '#cmpModal', '#lb', '#ageBox', '#privBox', '#tgView', '#sketchModal']
-      .some(sel => $(sel)?.hidden === false);
+      .some(sel => $(sel)?.hidden === false) || !!$('#wbPromptDialog[open]');
     addEventListener('keydown', e => {
       if (!document.body.classList.contains('studio')) return;
       const ae = document.activeElement;

@@ -243,7 +243,7 @@ async function run() {
     await page.locator('#wbCfg').click();
     await page.locator('[name=prov][value=custom]').check();
     await page.locator('#cfPresetsW').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#cfPresets [data-preset]').count(), 7);
+    assert.equal(await page.locator('#cfPresets [data-preset]').count(), 6);
     await page.locator('#cfPresets [data-preset=xai]').click();
     assert.equal(await page.locator('#cfBase').inputValue(), 'https://api.x.ai');
     assert.equal(await page.locator('#cfProto').inputValue(), 'xai');

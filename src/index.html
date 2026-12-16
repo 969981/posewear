@@ -644,7 +644,7 @@
               <b>生成记录</b>
               <span class="sp"></span>
               <button class="sm ghost" data-go="history">全部</button>
-              <button class="sm ghost" id="wbHClr">全部移除</button>
+              <button class="sm ghost" id="wbHClr">清空</button>
             </div>
             <div class="hl" id="wbHist"></div>
           </div>
@@ -738,7 +738,6 @@
         <div class="grp">高级</div>
         <label class="fld" id="cfProtoW">接口协议
           <select id="cfProto">
-            <option value="apimart">APIMart · image_urls + /tasks</option>
             <option value="edits">images/edits · multipart（OpenAI 官方格式）</option>
             <option value="json">images/generations · JSON 多图（多数中转 / FLUX.2 / Qwen）</option>
             <option value="chat">chat/completions · Chat（仅直连）</option>
@@ -1023,7 +1022,6 @@
   <!-- Generation History Section -->
   <section id="histSec" hidden aria-labelledby="histSecT">
     <h2 id="histSecT">生成记录</h2>
-    <p class="hist-retention">图片仅保存在此浏览器中，请在生成后 72 小时内下载。到期后仅保留任务编号和生成信息。</p>
     <div class="hist-bar" id="histBar">
       <div class="tbar">
         <span id="histCount" aria-live="polite"></span>

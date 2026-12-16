@@ -153,7 +153,7 @@
   const modelOf = (settings = cfg) =>
     settings.prov === 'local' && localPreset
       ? settings.checkpoint
-      : (settings.model || '').trim() || (settings.prov === 'custom' && settings.proto === 'apimart' ? 'gpt-image-2' : PROV[settings.prov].model);
+      : (settings.model || '').trim() || PROV[settings.prov].model;
 
   const provLabel = () =>
     configured()
@@ -1660,10 +1660,8 @@
     $('#cfGeminiAuthW').hidden = !custom || proto !== 'gemini';
     $('#cfSizeModeW').hidden = $('#cfResponseFormatW').hidden = !custom || !['json', 'edits'].includes(proto);
     if (custom) {
-      $('#cfModel').placeholder = proto === 'apimart' ? 'gpt-image-2' : PROV.custom.model;
-      $('#cfHelp').textContent = proto === 'apimart'
-        ? 'APIMart 会先返回任务编号。应用将自动查询结果，请勿重复提交。建议开启本站代理。'
-        : '直连时，浏览器将密钥和图片发给填写的地址；启用本站代理后经本站转发。http/https 与任意端口均可。';
+      $('#cfModel').placeholder = PROV.custom.model;
+      $('#cfHelp').textContent = '直连时，浏览器将密钥和图片发给填写的地址；启用本站代理后经本站转发。http/https 与任意端口均可。';
     }
   }
 
@@ -1784,11 +1782,6 @@
       $$('#cfPresets .on').forEach(el => el.classList.remove('on'));
     });
   }
-  $('#cfBase').onchange = () => {
-    if (/^https:\/\/api\.apimart\.ai(?:\/|$)/i.test($('#cfBase').value.trim()) &&
-        ['edits', 'json'].includes($('#cfProto').value)) $('#cfProto').value = 'apimart';
-    relayFields();
-  };
   $('#cfPresets')?.addEventListener('click', e => {
     const btn = e.target.closest('[data-preset]');
     if (!btn) return;
@@ -1908,13 +1901,13 @@
   const liveTasks = new Map();
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), n => n.toString(16).padStart(2, '0')).join('');
   const tabId = (() => {
-    try { return sessionStorage.pfTaskTab ||= newId(); } catch { return newId(); }
+    try { return sessionStorage.pwTaskTab ||= newId(); } catch { return newId(); }
   })();
   let lastTime = 0;
   function newTask(batch, job, settings) {
     lastTime = Math.max(lastTime + .001, Date.now() + Math.random());
     return {
-      t: lastTime, localId: 'pf-' + newId(), owner: tabId,
+      t: lastTime, localId: 'pw-' + newId(), owner: tabId,
       prov: settings.prov, model: modelOf(settings), mode: batch.mode,
       label: job.label, prompt: job.prompt, orig: job.soft ? job.original : null,
       neutral: job.soft, ratio: batch.ar, lang: batch.lang,
@@ -1939,13 +1932,15 @@
     task.taskState = state;
     if (state === 'queued' || state === 'running') liveTasks.set(task.t, task);
     else liveTasks.delete(task.t);
-    // Snapshot now, before the next queue transition. A storage error must not stop generation.
-    save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+    // Persist resumable async tasks (carrying a provider taskId) or unsaved notices.
+    if (task.taskId || state === 'unsaved') {
+      save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+    }
     taskChanged();
   }
 
   function resumeTask(task) {
-    if (!task.taskId || task.after || liveTasks.has(task.t) || task.taskState === 'expired') return;
+    if (!task.taskId || task.after || liveTasks.has(task.t)) return;
     if (!configured() || cfg.prov !== task.prov || !task.origin || taskOrigin(cfg) !== task.origin) {
       toast('请先切换到原来的服务商和 API 地址');
       return;
@@ -2463,72 +2458,31 @@
     });
   };
 
-  const lifetime = 72 * 60 * 60 * 1000;
-  const expiry = rec => (rec.completedAt || rec.t) + lifetime;
-  const save = rec => tx('readwrite', store => store.put(rec));
-  const hiddenHistory = new Set();
-  let expiryTimer;
-
-  function archive(rec) {
-    // Uploaded references can be nested in inputs. Keep only non-image generation metadata.
-    const { t, completedAt, localId, taskId, prov, model, mode, prompt, orig, neutral, label } = rec;
-    return { t, completedAt, localId, taskId, prov, model, mode, prompt, orig, neutral, label,
-      ratio: rec.ratio || rec.inputs?.ar, lang: rec.lang || rec.inputs?.lang, taskState: 'expired' };
-  }
-
-  async function records() {
-    const now = Date.now();
-    let deadline = Infinity;
-    const list = await tx('readwrite', store => {
+  async function save(rec) {
+    await tx('readwrite', store => {
+      store.put(rec);
       const query = store.getAll();
       query.onsuccess = () => {
-        query.result.forEach((rec, i) => {
-          if (!rec.after) return;
-          if (expiry(rec) > now) {
-            deadline = Math.min(deadline, expiry(rec));
-            return;
-          }
-          query.result[i] = archive(rec);
-          store.put(query.result[i]);
-          hiddenHistory.delete(rec.t);
-        });
+        const doneRows = query.result.filter(r => r.after).sort((a, b) => a.t - b.t);
+        doneRows.slice(0, -200).forEach(r => store.delete(r.t));
+        const taskRows = query.result.filter(r => !r.after && !liveTasks.has(r.t)).sort((a, b) => a.t - b.t);
+        taskRows.slice(0, -30).forEach(r => store.delete(r.t));
       };
-      return query;
     });
-    clearTimeout(expiryTimer);
-    if (Number.isFinite(deadline)) expiryTimer = setTimeout(expireHistory, Math.max(1, deadline - Date.now()));
-    return list;
   }
 
-  function expireHistory() {
-    const now = Date.now();
-    if (W.results.some(r => expiry(r) <= now)) {
-      setResults(W.results.filter(r => expiry(r) > now));
-      if (W.results.length) show(0);
-      else {
-        $('#wbAfter').removeAttribute('src');
-        $('#wbBefore').removeAttribute('src');
-        $('#wbRes').replaceChildren();
-        W.view = 'board';
-        paintBoard();
-      }
-    }
-    window.dispatchEvent(new CustomEvent('posewear:expire', { detail: now - lifetime }));
-    hist();
-    window.HIS?.refresh();
-  }
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && W.hist?.some(r => expiry(r) <= Date.now())) expireHistory();
-  });
+  const records = () => tx('readonly', store => store.getAll());
 
   async function restoreTasks() {
     for (const task of await records()) {
       if (task.owner !== tabId || liveTasks.has(task.t) || !['running', 'queued'].includes(task.taskState)) continue;
-      if (task.taskId && expiry(task) > Date.now() && configured() && cfg.prov === task.prov && taskOrigin(cfg) === task.origin) {
+      if (task.taskId && configured() && cfg.prov === task.prov && taskOrigin(cfg) === task.origin) {
         resumeTask(task);
-      } else {
-        // A synchronous POST without a provider ID cannot safely be repeated.
+      } else if (task.taskId) {
+        // A resumable async task whose provider changed cannot safely poll under a different config.
         track(task, 'interrupted');
+      } else {
+        await tx('readwrite', store => store.delete(task.t));
       }
     }
   }
@@ -2537,7 +2491,7 @@
   async function hist() {
     let list;
     try {
-      list = (await records()).filter(r => r.after && !hiddenHistory.has(r.t));
+      list = (await records()).filter(r => r.after);
     } catch {
       $('#wbHist').textContent = '无法读取生成记录，请检查浏览器存储权限';
       return;
@@ -2553,7 +2507,7 @@
             histUrls.push(url);
             const titleText = new Date(r.t).toLocaleString('zh-CN') + (r.label ? ' · ' + r.label : '');
             const timeText = new Date(r.t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-            return `<button data-t="${r.t}" title="${esc(titleText)}"><img src="${url}" alt="历史结果"><span>${r.mode === 'gen' ? '生图' : '试穿'} · ${esc(timeText)}</span><i data-del="${r.t}" title="仅从工作台移除" aria-label="仅从工作台移除">×</i></button>`;
+            return `<button data-t="${r.t}" title="${esc(titleText)}"><img src="${url}" alt="历史结果"><span>${r.mode === 'gen' ? '生图' : '试穿'} · ${esc(timeText)}</span><i data-del="${r.t}" aria-label="删除">×</i></button>`;
           })
           .join('') +
         (list.length > 30 ? `<button class="hist-more" data-go="history" title="查看全部 ${list.length} 条记录"><b>全部</b><small>${list.length}条 ↗</small></button>` : '')
@@ -2565,13 +2519,17 @@
     const delBtn = e.target.closest('[data-del]');
     if (delBtn) {
       e.stopPropagation();
-      const t = +delBtn.dataset.del;
-      hiddenHistory.add(t);
+      const rec = (W.hist || []).find(x => x.t == delBtn.dataset.del);
+      await tx('readwrite', s => s.delete(+delBtn.dataset.del));
       await hist();
-      toast('已从工作台移除，仍可在「我的」查看', () => {
-        hiddenHistory.delete(t);
-        hist();
-      });
+      window.HIS?.refresh();
+      if (rec) {
+        toast('已删除 1 条记录', async () => {
+          await tx('readwrite', s => s.put(rec));
+          await hist();
+          window.HIS?.refresh();
+        });
+      }
       return;
     }
     const card = e.target.closest('[data-t]');
@@ -2584,13 +2542,15 @@
     }
   };
   $('#wbHClr').onclick = async () => {
-    const all = (W.hist || []).map(r => r.t);
+    const all = (W.hist || []).slice();
     if (!all.length) return toast('还没有生成记录');
-    all.forEach(t => hiddenHistory.add(t));
+    await tx('readwrite', s => { all.forEach(r => s.delete(r.t)); });
     await hist();
-    toast('已从工作台移除，仍可在「我的」查看', () => {
-      all.forEach(t => hiddenHistory.delete(t));
-      hist();
+    window.HIS?.refresh();
+    toast(`已清空 ${all.length} 条记录`, async () => {
+      await tx('readwrite', s => { all.forEach(r => s.put(r)); });
+      await hist();
+      window.HIS?.refresh();
     });
   };
 

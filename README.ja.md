@@ -129,7 +129,7 @@
 
 | 方法 | 向いている用途 | 仕組み |
 | :--- | :--- | :--- |
-| **自分の API キー** | すぐ始めたい・2026 最新マルチ画像モデル | OpenAI（`gpt-image-2.5` / `1`）・Gemini（`gemini-nano-banana-2.1` / `3.1`）・Seedream `5.5 / 5.0` に加え、**xAI Grok / FLUX.2 / Qwen-Image / Gemini 中継 / ローカルゲートウェイ**の 5 プリセットを内蔵。直結／プロキシ経由に対応（`http`/`https`・任意ポート）。 |
+| **自分の API キー** | すぐ始めたい・2026 最新モデル＆バックグラウンドキュー | OpenAI（`gpt-image-2.5` / `1`）・Gemini（`gemini-nano-banana-2.1` / `3.1`）・Seedream `5.5 / 5.0` に加え、**OpenAI Images / xAI Grok / FLUX.2 / Qwen-Image / Gemini 中継 / ローカルゲートウェイ**の 6 プリセットと Web Worker 非同期キューを内蔵。[中継・キュー設定 →](docs/image-relays.md) |
 | **ローカルエンジン** | プライバシー重視・API 費用ゼロ | PC 上の **ComfyUI** または **stable-diffusion.cpp**（`sd-server`）に接続し、画像を端末外に出さずに生成。標準 img2img、**深度 ControlNet**、**Qwen-Image-Edit 3 枚参照**テンプレートを同梱。[設定ガイド →](docs/local-engines.md) |
 | **AI エージェント（MCP）** | Codex / Claude 等に素材探しを任せる | 読み取り専用 stdio MCP サーバーと選図スキルを同梱。12 素材集の検索、アングル指定取得、画像リンク付きプロンプト生成を自動化。[MCP ガイド →](mcp/README.md) |
 

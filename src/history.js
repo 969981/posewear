@@ -100,7 +100,7 @@
   const pending = r => ['queued', 'running'].includes(r.taskState);
   const statusText = {
     queued: '排队中', running: '生成中…', failed: '生成失败', interrupted: '查询已中断',
-    cancelled: '已取消', expired: '图片已过期', unsaved: '图片保存失败',
+    cancelled: '已取消', unsaved: '图片保存失败',
   };
   function taskCode(r) {
     const id = r.taskId || r.localId;
@@ -122,7 +122,7 @@
       </div>
       ${active ? '<button class="sm ghost" data-go="studio">工作台</button>' :
         `<div class="task-actions">
-          ${r.taskId && r.taskState !== 'expired' ? '<button type="button" class="sm" data-task="resume">继续查询</button>' : ''}
+          ${r.taskId ? '<button type="button" class="sm" data-task="resume">继续查询</button>' : ''}
           <button type="button" class="sm ghost" data-task="delete">删除记录</button>
         </div>`}
     </article>`;
@@ -516,7 +516,7 @@
   // Intercept keyboard shortcuts when in history lightbox view
   addEventListener('keydown', e => {
     if (A.st.tab == 'history' && !$('#lb')?.hidden) {
-      if ($('#helpBox:not([hidden]),#privBox:not([hidden])')) return;
+      if ($('#helpBox:not([hidden]),#ageBox:not([hidden]),#privBox:not([hidden])')) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const ae = document.activeElement;
       if (ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;

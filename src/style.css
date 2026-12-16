@@ -332,6 +332,7 @@ textarea:focus {
 
 .acts [data-x=try],
 .mact .pri,
+#wbGo:not(:disabled),
 #tgGo,
 #cfSave,
 #pkDone {
@@ -341,6 +342,7 @@ textarea:focus {
 
 .acts [data-x=try]:hover,
 .mact .pri:hover,
+#wbGo:hover:not(:disabled),
 #tgGo:hover,
 #cfSave:hover,
 #pkDone:hover {
@@ -6369,8 +6371,7 @@ html:lang(tr) .st-r .hl:empty::before {
   font-size: 15px;
 }
 
-#wbGo:not(:disabled) { background: var(--tx); color: var(--bg); }
-#wbGo:hover:not(:disabled) { opacity: .87; transform: none; }
+#wbGo:hover:not(:disabled) { transform: none; }
 #wbGo .wb-icon { width: 19px; height: 19px; }
 #wbTotal {
   font-size: 13px;
@@ -7074,8 +7075,7 @@ body:has(#cfg:not([hidden])) #toast {
   text-align: center;
 }
 
-#histSecT { font-size: 23px; margin: 12px 0 2px; }
-.hist-retention { margin: 0 0 12px; color: var(--tx2); font-size: 13px; }
+#histSecT { font-size: 23px; margin: 12px 0; }
 #histTasks, #histArchive {
   margin: 12px 0 20px;
   border: 1px solid var(--line2);

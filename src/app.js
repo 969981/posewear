@@ -983,14 +983,6 @@
   const tgClose = () => closeDialog($('#tgView'));
   $('#tgViewX').onclick = tgClose;
   $('#tgView').addEventListener('click', e => { if (e.target.classList.contains('tgv-bg')) tgClose(); });
-  window.addEventListener('posewear:expire', ({ detail: cutoff }) => {
-    const kept = tgRecs.filter(r => (r.completedAt || r.t) > cutoff);
-    if (kept.length === tgRecs.length) return;
-    if (!$('#tgView').hidden) tgClose();
-    $('#tgViewImg').removeAttribute('src');
-    tgRecs = kept;
-    tgRender();
-  });
   $('#tgDl').onclick = () => {
     const r = tgRecs[tgCur];
     if (r && window.X) window.X.dl(r.after, `posewear-gen-${tgCur + 1}.png`);
