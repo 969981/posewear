@@ -2019,11 +2019,20 @@
 
   function track(task, state) {
     task.taskState = state;
-    if (state === 'queued' || state === 'running') liveTasks.set(task.t, task);
-    else liveTasks.delete(task.t);
-    // Persist resumable async tasks (carrying a provider taskId) or unsaved notices.
-    if (task.taskId || state === 'unsaved') {
-      save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+    if (state === 'queued' || state === 'running') {
+      liveTasks.set(task.t, task);
+      // Persist resumable async tasks (carrying a provider taskId).
+      if (task.taskId) {
+        save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+      }
+    } else {
+      liveTasks.delete(task.t);
+      if (state === 'failed' || state === 'cancelled') {
+        // Never retain failed or cancelled tasks in generation history.
+        removeRec(task.t).catch(() => {});
+      } else if (task.taskId || state === 'unsaved') {
+        save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+      }
     }
     taskChanged();
   }
@@ -2547,6 +2556,9 @@
     });
   };
 
+  const removeRec = t => tx('readwrite', store => store.delete(t));
+  const dropTask = rec => !rec.after && (rec.taskState === 'failed' || rec.taskState === 'cancelled');
+
   async function save(rec) {
     await tx('readwrite', store => {
       store.put(rec);
@@ -2560,7 +2572,18 @@
     });
   }
 
-  const records = () => tx('readonly', store => store.getAll());
+  async function records() {
+    const list = await tx('readwrite', store => {
+      const query = store.getAll();
+      query.onsuccess = () => {
+        query.result.forEach(rec => {
+          if (dropTask(rec)) store.delete(rec.t);
+        });
+      };
+      return query;
+    });
+    return (list || []).filter(rec => !dropTask(rec));
+  }
 
   async function restoreTasks() {
     for (const task of await records()) {
@@ -3040,7 +3063,7 @@
       save,
       hist: async () => (await records()).filter(r => r.after),
       records,
-      del: t => tx('readwrite', s => s.delete(t)),
+      del: removeRec,
       clear: () => tx('readwrite', s => s.clear()),
       put: r => tx('readwrite', s => s.put(r)),
       refreshHist: hist,
