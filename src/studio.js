@@ -121,6 +121,7 @@
     keepBg: LS('wbKeepBg') ?? true,
     busy: null,
     dirty: false,
+    autoPrompt: null,
     results: [],
     ri: 0,
     cmp: true,
@@ -135,6 +136,7 @@
     $('#wbN').value = savedDraft.count;
     $('#wbAR').value = savedDraft.ratio;
     W.dirty = savedDraft.prompt != null;
+    W.autoPrompt = savedDraft.autoPrompt ?? null;
     if (W.dirty) $('#wbPrompt').value = savedDraft.prompt;
   }
   if ($('#wbShot') && Object.hasOwn(SHOTS, W.shot)) $('#wbShot').value = W.shot;
@@ -142,6 +144,7 @@
   function saveDraft() {
     SV('wbDraft', {
       prompt: W.dirty ? $('#wbPrompt').value : null,
+      autoPrompt: W.dirty ? W.autoPrompt : null,
       extra: $('#wbExtra').value,
       neg: $('#wbNeg')?.value || '',
       count: $('#wbN').value,
@@ -423,11 +426,90 @@
     return lines.join('\n');
   }
 
+  function promptLineKey(line) {
+    const s = line.trim();
+    if (!s) return '';
+    if (/^(时尚|根据参考图|Fashion )/.test(s)) return '__lead__';
+    const m = s.match(/^([^：:\n]{1,24})[：:]/);
+    return m ? m[1].trim() : '';
+  }
+
+  function mergeEditedPrompt(current, prevAuto, nextAuto) {
+    if (nextAuto === prevAuto) return current;
+    if (!current.trim()) return nextAuto;
+    if (prevAuto && current.includes(prevAuto)) {
+      return current.replace(prevAuto, nextAuto).replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n');
+    }
+    if (!prevAuto) {
+      return nextAuto ? `${nextAuto}\n${current}` : current;
+    }
+
+    const prevLines = prevAuto.split('\n').filter(Boolean);
+    const nextLines = nextAuto ? nextAuto.split('\n').filter(Boolean) : [];
+    const curLines = current.split('\n');
+    const prevSet = new Set(prevLines);
+    const indexByKey = lines => {
+      const map = new Map();
+      for (const line of lines) {
+        const key = promptLineKey(line);
+        if (key && !map.has(key)) map.set(key, line);
+      }
+      return map;
+    };
+    const prevByKey = indexByKey(prevLines);
+    const nextByKey = indexByKey(nextLines);
+
+    const sharesAutoStructure = curLines.some(line => {
+      const s = line.trim();
+      if (!s) return false;
+      if (prevSet.has(s)) return true;
+      const key = promptLineKey(s);
+      return Boolean(key && prevByKey.has(key));
+    });
+
+    if (!sharesAutoStructure) {
+      return current;
+    }
+
+    const userOverrides = new Map();
+    const customLines = [];
+    for (const line of curLines) {
+      const s = line.trim();
+      if (!s || prevSet.has(s)) continue;
+      const key = promptLineKey(s);
+      if (key && prevByKey.has(key)) {
+        if (nextByKey.has(key) && nextByKey.get(key) === prevByKey.get(key)) {
+          userOverrides.set(key, s);
+        }
+        continue;
+      }
+      customLines.push(s);
+    }
+
+    const mergedAuto = nextLines.map(line => {
+      const key = promptLineKey(line);
+      return key && userOverrides.has(key) ? userOverrides.get(key) : line;
+    });
+    return [...mergedAuto, ...customLines].join('\n');
+  }
+
   function reprompt(force) {
     if (force || !W.dirty) {
-      $('#wbPrompt').value = compose();
+      const nextAuto = compose();
+      $('#wbPrompt').value = nextAuto;
+      W.autoPrompt = nextAuto;
       W.dirty = false;
+      return;
     }
+    if (!initialized || W.autoPrompt == null) return;
+    const nextAuto = compose();
+    if (nextAuto === W.autoPrompt) return;
+    const current = $('#wbPrompt').value;
+    const merged = mergeEditedPrompt(current, W.autoPrompt, nextAuto);
+    $('#wbPrompt').value = merged;
+    W.autoPrompt = nextAuto;
+    if (merged === nextAuto) W.dirty = false;
+    saveDraft();
   }
 
   // ---------- Board & Slot Rendering ----------
@@ -708,6 +790,7 @@
       exprs: W.exprs.slice(),
       extraRefs: W.extraRefs.slice(),
       dirty: W.dirty,
+      autoPrompt: W.autoPrompt,
       prompt: $('#wbPrompt').value,
       view: W.view,
     };
@@ -717,6 +800,7 @@
     W.exprs = [];
     W.extraRefs = [];
     W.dirty = false;
+    W.autoPrompt = '';
     W.view = 'board';
     window.PoseWearCanvas?.clearLayout();
     saveDraft();
@@ -729,6 +813,7 @@
       W.exprs = snap.exprs;
       W.extraRefs = snap.extraRefs;
       W.dirty = snap.dirty;
+      W.autoPrompt = snap.autoPrompt;
       W.view = snap.view;
       render();
       if (snap.dirty) $('#wbPrompt').value = snap.prompt;
@@ -1122,7 +1207,11 @@
     toast(`已展开 ${W.poses.length} 个角度`);
     render();
   };
-  $('#wbPrompt').oninput = () => { W.dirty = true; saveDraft(); updateStart(); };
+  $('#wbPrompt').oninput = () => {
+    W.dirty = $('#wbPrompt').value !== (W.autoPrompt ?? '');
+    saveDraft();
+    updateStart();
+  };
   const promptDialog = $('#wbPromptDialog');
   $('#wbExpandPrompt').onclick = () => {
     promptDialog.returnValue = '';
@@ -2568,6 +2657,7 @@
   }
 
   let initPromise;
+  let initialized = false;
   function init() {
     if (!initPromise) {
       initPromise = (async () => {
@@ -2580,6 +2670,8 @@
         if (!W.poses.length) W.poses = groups.pose.slice(0, 6);
         if (!W.exprs.length) W.exprs = groups.expr.slice(0, 1);
         if (!W.extraRefs.length) W.extraRefs = groups.extra;
+        initialized = true;
+        if (W.dirty && W.autoPrompt == null) W.autoPrompt = compose();
         hist();
       })().catch(error => {
         initPromise = null;
@@ -2784,6 +2876,7 @@
     $('#wbNeutral').checked = !!r.neutral;
     $('#wbPrompt').value = r.orig || r.prompt || '';
     W.dirty = !!$('#wbPrompt').value;
+    W.autoPrompt = compose();
     SV('wbMode', W.mode);
     SV('wbPl', W.pl);
     SV('wbBm', W.bm);
@@ -2851,6 +2944,7 @@
     $('#wbExtra').value = recipe.extra || '';
     if ($('#wbNeg')) $('#wbNeg').value = recipe.neg || '';
     W.view = 'board';
+    W.autoPrompt = compose();
     if (recipe.prompt != null && !keepCurrentPose) {
       $('#wbPrompt').value = recipe.prompt;
       W.dirty = true;
