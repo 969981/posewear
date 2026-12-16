@@ -129,7 +129,7 @@ Every pose comes paired with a **line sketch** and a **matching depth map** from
 
 | Mode | Best For | How It Works |
 | :--- | :--- | :--- |
-| **Cloud API Key** | Fastest setup & 2026 multi-image models | Connect OpenAI (`gpt-image-2.5` / `1`), Gemini (`gemini-nano-banana-2.1` / `3.1`), Seedream `5.5 / 5.0`, or **5 one-click custom relay presets** (xAI Grok, FLUX.2, Qwen-Image, Gemini Relay, Local Gateway). Send directly or via the site proxy (`http`/`https`, any port). |
+| **Cloud API Key** | Fastest setup, 2026 models & background queue | Connect OpenAI (`gpt-image-2.5` / `1`), Gemini (`gemini-nano-banana-2.1` / `3.1`), Seedream `5.5 / 5.0`, or **6 custom relay presets** (OpenAI Images, xAI Grok, FLUX.2, Qwen-Image, Gemini Relay, Local Gateway) with Web Worker FIFO queuing. [Relay & queue guide →](docs/image-relays.md) |
 | **Local Engine** | Full privacy & zero API cost | Connect **ComfyUI** or **stable-diffusion.cpp** (`sd-server`) running on your own machine—images never leave your device. Ships with img2img, **ControlNet Depth**, and **3-ref Qwen-Image-Edit** ComfyUI templates. [Setup guide →](docs/local-engines.md) |
 | **AI Agent (MCP)** | Automated reference hunting in Codex / Claude | Ships a read-only stdio MCP server and reference-picking skill so your agent can search all 12 libraries, pick exact angles, and assemble briefs with image links. [MCP guide →](mcp/README.md) |
 
