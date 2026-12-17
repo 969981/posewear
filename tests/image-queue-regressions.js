@@ -83,6 +83,20 @@ const { origin, serveSite } = require('./fixtures/site');
     assert.equal(await page.inputValue('#wbPrompt'), 'not submitted');
     assert.equal(await page.evaluate(() => WB._W.results[0].prompt), 'next draft');
     assert.equal(await page.evaluate(() => WB.db.hist().then(rows => rows.length)), 6);
+    const taskRetention = await page.evaluate(async () => {
+      await WB.db.put({ t: 900001, taskState: 'failed', mode: 'gen', prompt: 'failed row' });
+      await WB.db.put({ t: 900002, taskState: 'cancelled', mode: 'gen', prompt: 'cancelled row' });
+      await WB.db.put({ t: 900003, taskState: 'interrupted', taskId: 'task-resume-1', mode: 'gen', prompt: 'resumable row' });
+      const firstRead = await WB.db.records();
+      const secondRead = await WB.db.records();
+      await WB.db.del(900003);
+      return {
+        hasFailedOrCancelled: firstRead.some(r => r.taskState === 'failed' || r.taskState === 'cancelled'),
+        hasInterrupted: firstRead.some(r => r.t === 900003 && r.taskId === 'task-resume-1'),
+        purgedOnSecondRead: !secondRead.some(r => r.t === 900001 || r.t === 900002),
+      };
+    });
+    assert.deepEqual(taskRetention, { hasFailedOrCancelled: false, hasInterrupted: true, purgedOnSecondRead: true });
     assert.ok(await page.isHidden('#wbBusy'));
     // A prompt alone normally enables the button. Hold photo conversion to check
     // that a batch cannot capture the prompt without the newly selected image.

@@ -369,6 +369,90 @@ async function run() {
     assert.equal(await page.locator('#wbPo .pick').count(), beforePoseCount);
     console.log('PASS Independent Hair & Scene sections (custom uploads, canonical order, EN/ZH prompts, removal, persistence safety)');
 
+    // 3e. Smart prompt merge (2 hairstyles without slot overwrite, $ replacement literal safety, freeform lock) & anti-autofill / Firefox key-mask fallback
+    await page.setInputFiles('#wbHairFile', { name: 'hair-a.png', mimeType: 'image/png', buffer: samplePng });
+    await page.waitForFunction(() => document.querySelectorAll('#wbHair .pick').length === 1);
+    await page.setInputFiles('#wbHairFile', { name: 'hair-b.png', mimeType: 'image/png', buffer: samplePng });
+    await page.waitForFunction(() => document.querySelectorAll('#wbHair .pick').length === 2);
+    const twoHairAuto = await page.locator('#wbPrompt').inputValue();
+    const hairLines = twoHairAuto.split('\n').filter(l => l.startsWith('Hairstyle:'));
+    assert.equal(hairLines.length, 2, 'Two uploaded hairstyles should emit two Hairstyle lines');
+    assert.notEqual(hairLines[0], hairLines[1], 'Two Hairstyle lines should reference distinct images');
+    const editedTwoHair = twoHairAuto.replace(hairLines[0], `${hairLines[0]} Keep silky shine.`) + '\nCustom mood note';
+    await page.locator('#wbPrompt').fill(editedTwoHair);
+    await page.locator('#wbStyles [data-style=anime]').click();
+    const mergedTwoHair = await page.locator('#wbPrompt').inputValue();
+    assert.ok(mergedTwoHair.includes(`${hairLines[0]} Keep silky shine.`), 'First edited Hairstyle line should be preserved');
+    assert.ok(mergedTwoHair.includes(hairLines[1]), 'Second Hairstyle line must not be overwritten by first slot edit');
+    assert.ok(mergedTwoHair.includes('Custom mood note'), 'Custom appended note should survive merge');
+    assert.match(mergedTwoHair, /cel shading/i, 'Newly chosen style should merge into Look line');
+
+    // Dollar signs in nextAuto must be inserted literally without String.replace special patterns
+    await page.locator('#wbReP').click();
+    const basePrompt = await page.locator('#wbPrompt').inputValue();
+    await page.locator('#wbPrompt').fill(`${basePrompt}\nTail note`);
+    if (!(await page.locator('#wbExtra').isVisible())) await page.locator('.st-r .adv summary').click();
+    await page.locator('#wbExtra').fill('price tag $& $$99');
+    const dollarMerged = await page.locator('#wbPrompt').inputValue();
+    assert.ok(dollarMerged.includes('price tag $& $$99'), 'nextAuto containing $& / $$ must not be corrupted by String.replace');
+    assert.ok(dollarMerged.includes('Tail note'), 'Custom tail note should remain after $ replacement');
+    await page.locator('#wbExtra').fill('');
+
+    // Pure freeform prompt with no auto structure must remain untouched on style change
+    await page.locator('#wbPrompt').fill('A minimal ink study of a crane.');
+    await page.locator('#wbStyles [data-style=keep]').click();
+    assert.equal(await page.locator('#wbPrompt').inputValue(), 'A minimal ink study of a crane.');
+    await page.locator('#wbReP').click();
+    await page.click('#wbShowStyles');
+    await page.locator('#wbStyles [data-style=sheet]').click();
+    await page.click('#wbShowStyles');
+    while (await page.locator('#wbHair [data-rm=hair]').count() > 0) {
+      await page.locator('#wbHair [data-rm=hair]').first().click();
+    }
+
+    // Anti-autofill attributes + Chromium CSS masking + Firefox password-on-open fallback
+    const autofillAttrs = await page.evaluate(() => ['#q', '#pkQ', '#histQ', '#cmdQ', '#cfKey'].map(sel => {
+      const el = document.querySelector(sel);
+      return {
+        sel,
+        type: el?.type,
+        ac: el?.getAttribute('autocomplete'),
+        lp: el?.getAttribute('data-lpignore'),
+        op: el?.getAttribute('data-1p-ignore'),
+        bw: el?.getAttribute('data-bwignore'),
+        masked: el?.classList.contains('key-mask'),
+      };
+    }));
+    for (const a of autofillAttrs) {
+      assert.equal(a.ac, 'off', `${a.sel} should disable autocomplete`);
+      assert.equal(a.lp, 'true', `${a.sel} should set data-lpignore`);
+      assert.equal(a.op, 'true', `${a.sel} should set data-1p-ignore`);
+      assert.equal(a.bw, 'true', `${a.sel} should set data-bwignore`);
+    }
+    assert.equal(autofillAttrs.at(-1).type, 'text', '#cfKey should stay type=text when closed');
+    assert.equal(autofillAttrs.at(-1).masked, true, '#cfKey should start masked via .key-mask');
+
+    await page.locator('#wbCfg').click();
+    assert.equal(await page.locator('#cfKey').evaluate(el => el.type), 'text');
+    assert.equal(await page.locator('#cfKey').evaluate(el => el.classList.contains('key-mask')), true);
+    await page.locator('#cfEye').click();
+    assert.equal(await page.locator('#cfKey').evaluate(el => el.classList.contains('key-mask')), false);
+    assert.equal(await page.locator('#cfEye').textContent(), '隐藏');
+    await page.locator('#cfgX').click();
+
+    // Simulate Firefox (no -webkit-text-security support): mask with type=password while open, reset to type=text on close
+    await page.evaluate(() => { window._origCssSupports = CSS.supports; CSS.supports = () => false; });
+    await page.locator('#wbCfg').click();
+    assert.equal(await page.locator('#cfKey').evaluate(el => el.type), 'password');
+    await page.locator('#cfEye').click();
+    assert.equal(await page.locator('#cfKey').evaluate(el => el.type), 'text');
+    await page.locator('#cfEye').click();
+    assert.equal(await page.locator('#cfKey').evaluate(el => el.type), 'password');
+    await page.locator('#cfgX').click();
+    assert.equal(await page.locator('#cfKey').evaluate(el => el.type), 'text', '#cfKey must reset to type=text on close even without -webkit-text-security');
+    await page.evaluate(() => { CSS.supports = window._origCssSupports; delete window._origCssSupports; });
+    console.log('PASS Smart prompt merge (multi-slot hair, $ literal safety, freeform lock) & anti-autofill / Firefox key-mask fallback');
+
     // 4. Named Character & Scene Recipes (Save, Persist, Keep-Current-Pose Swap, Full Load, Delete+Undo, JSON Import)
     const savedPoseKey = await page.evaluate(() => WB._W.poses[0]?.k);
     assert.ok(savedPoseKey, 'Studio should have a pose selected from example');

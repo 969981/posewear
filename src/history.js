@@ -740,8 +740,9 @@
     const active = window.WB.activeTasks();
     const known = new Set(active.map(r => r.t));
     L = rows.filter(r => r.after);
-    journal = [...active, ...rows.filter(r => !r.after && !known.has(r.t)).map(r =>
-      pending(r) ? { ...r, taskState: 'interrupted' } : r)];
+    journal = [...active, ...rows.filter(r =>
+      !r.after && !known.has(r.t) && r.taskState !== 'failed' && r.taskState !== 'cancelled'
+    ).map(r => pending(r) ? { ...r, taskState: 'interrupted' } : r)];
   }
 
   let refreshTimer;

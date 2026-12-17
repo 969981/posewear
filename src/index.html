@@ -173,7 +173,7 @@
         <circle cx="10.5" cy="10.5" r="7.5" fill="currentColor" fill-opacity=".08"/>
         <path d="m16 16 5 5" stroke-width="2.5"/>
       </svg>
-      <input id="q" type="search" placeholder="搜姿势、颜色、单品" autocomplete="off" aria-label="搜索">
+      <input id="q" type="search" name="posewear-search" placeholder="搜姿势、颜色、单品" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" aria-label="搜索">
       <button type="button" id="qKbd" class="q-kbd" title="命令面板（⌘K / Ctrl+K）" aria-label="打开命令面板">⌘K</button>
       <button id="qx" class="qx" aria-label="清除搜索" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -680,7 +680,7 @@
     <div class="pk-box">
       <div class="pk-h">
         <b id="pkT">选择服装</b>
-        <input id="pkQ" type="search" placeholder="搜索…" autocomplete="off">
+        <input id="pkQ" type="search" name="posewear-picker-search" placeholder="搜索…" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true">
         <button class="sm pri" id="pkDone" hidden>完成</button>
         <button class="icon" id="pkX" aria-label="关闭">✕</button>
       </div>
@@ -729,7 +729,7 @@
         <label class="fld">Base URL<input id="cfBase" placeholder="https://api.openai.com" spellcheck="false"></label>
         <label class="fld">API Key
           <span class="kw">
-            <input id="cfKey" type="password" placeholder="sk-…" autocomplete="off" spellcheck="false">
+            <input id="cfKey" type="text" class="key-mask" name="posewear-api-key" placeholder="sk-…" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true">
             <button class="sm ghost" id="cfEye" type="button">显示</button>
           </span>
         </label>
@@ -1030,7 +1030,7 @@
           <button type="button" data-hf="tryon" aria-pressed="false">试穿</button>
           <button type="button" data-hf="gen" aria-pressed="false">生图</button>
         </div>
-        <input id="histQ" type="search" placeholder="搜索任务编号、提示词或模型…" aria-label="搜索生成记录" autocomplete="off">
+        <input id="histQ" type="search" name="posewear-history-search" placeholder="搜索任务编号、提示词或模型…" aria-label="搜索生成记录" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true">
         <label class="hist-sel-all"><input type="checkbox" id="histSelAll"><span>全选</span></label>
         <span id="histSelN" hidden>已选 <b>0</b> 张</span>
         <span class="sp"></span>
@@ -1217,7 +1217,7 @@
     <div class="cmd-box">
       <div class="cmd-in">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="cmdQ" type="search" placeholder="跳转素材库、搜索或执行命令…" autocomplete="off" aria-label="搜索命令或素材库">
+        <input id="cmdQ" type="search" name="posewear-cmd-search" placeholder="跳转素材库、搜索或执行命令…" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" aria-label="搜索命令或素材库">
         <kbd>Esc</kbd>
       </div>
       <div class="cmd-list" id="cmdList" role="listbox"></div>
