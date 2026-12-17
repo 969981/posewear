@@ -121,6 +121,7 @@
     keepBg: LS('wbKeepBg') ?? true,
     busy: null,
     dirty: false,
+    autoPrompt: null,
     results: [],
     ri: 0,
     cmp: true,
@@ -135,6 +136,7 @@
     $('#wbN').value = savedDraft.count;
     $('#wbAR').value = savedDraft.ratio;
     W.dirty = savedDraft.prompt != null;
+    W.autoPrompt = savedDraft.autoPrompt ?? null;
     if (W.dirty) $('#wbPrompt').value = savedDraft.prompt;
   }
   if ($('#wbShot') && Object.hasOwn(SHOTS, W.shot)) $('#wbShot').value = W.shot;
@@ -142,6 +144,7 @@
   function saveDraft() {
     SV('wbDraft', {
       prompt: W.dirty ? $('#wbPrompt').value : null,
+      autoPrompt: W.dirty ? W.autoPrompt : null,
       extra: $('#wbExtra').value,
       neg: $('#wbNeg')?.value || '',
       count: $('#wbN').value,
@@ -423,11 +426,105 @@
     return lines.join('\n');
   }
 
+  function promptLineKey(line) {
+    const s = line.trim();
+    if (!s) return '';
+    if (/^(时尚|根据参考图|Fashion )/.test(s)) return '__lead__';
+    const m = s.match(/^([^：:\n]{1,24})[：:]/);
+    return m ? m[1].trim() : '';
+  }
+
+  function mergeEditedPrompt(current, prevAuto, nextAuto) {
+    if (nextAuto === prevAuto) return current;
+    if (!current.trim()) return nextAuto;
+    if (prevAuto && current.includes(prevAuto)) {
+      return current.replace(prevAuto, () => nextAuto).replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n');
+    }
+    if (!prevAuto) {
+      return nextAuto ? `${nextAuto}\n${current}` : current;
+    }
+
+    const prevLines = prevAuto.split('\n').filter(Boolean);
+    const nextLines = nextAuto ? nextAuto.split('\n').filter(Boolean) : [];
+    const curLines = current.split('\n');
+    const prevSet = new Set(prevLines);
+    const indexBySlot = lines => {
+      const counts = new Map();
+      const map = new Map();
+      const slots = [];
+      for (const line of lines) {
+        const base = promptLineKey(line);
+        let slot = '';
+        if (base) {
+          const n = counts.get(base) || 0;
+          counts.set(base, n + 1);
+          slot = `${base}#${n}`;
+          map.set(slot, line);
+        }
+        slots.push(slot);
+      }
+      return { map, slots };
+    };
+    const prev = indexBySlot(prevLines);
+    const next = indexBySlot(nextLines);
+    const curCounts = new Map();
+    const curEntries = curLines.map(line => {
+      const s = line.trim();
+      const base = promptLineKey(s);
+      let slot = '';
+      if (base) {
+        const n = curCounts.get(base) || 0;
+        curCounts.set(base, n + 1);
+        slot = `${base}#${n}`;
+      }
+      return { s, slot };
+    });
+
+    const sharesAutoStructure = curEntries.some(({ s, slot }) =>
+      Boolean(s && (prevSet.has(s) || (slot && prev.map.has(slot))))
+    );
+
+    if (!sharesAutoStructure) {
+      return current;
+    }
+
+    const userOverrides = new Map();
+    const customLines = [];
+    for (const { s, slot } of curEntries) {
+      if (!s || prevSet.has(s)) continue;
+      if (slot && prev.map.has(slot)) {
+        if (next.map.has(slot) && next.map.get(slot) === prev.map.get(slot)) {
+          userOverrides.set(slot, s);
+        }
+        continue;
+      }
+      customLines.push(s);
+    }
+
+    const mergedAuto = nextLines.map((line, i) => {
+      const slot = next.slots[i];
+      return slot && userOverrides.has(slot) ? userOverrides.get(slot) : line;
+    });
+    return [...mergedAuto, ...customLines].join('\n');
+  }
+
   function reprompt(force) {
     if (force || !W.dirty) {
-      $('#wbPrompt').value = compose();
+      const nextAuto = compose();
+      $('#wbPrompt').value = nextAuto;
+      W.autoPrompt = nextAuto;
       W.dirty = false;
+      return;
     }
+    if (!initialized || W.autoPrompt == null) return;
+    const nextAuto = compose();
+    if (nextAuto === W.autoPrompt) return;
+    const current = $('#wbPrompt').value;
+    const merged = mergeEditedPrompt(current, W.autoPrompt, nextAuto);
+    $('#wbPrompt').value = merged;
+    W.autoPrompt = nextAuto;
+    if (merged === nextAuto) W.dirty = false;
+    saveDraft();
   }
 
   // ---------- Board & Slot Rendering ----------
@@ -708,6 +805,7 @@
       exprs: W.exprs.slice(),
       extraRefs: W.extraRefs.slice(),
       dirty: W.dirty,
+      autoPrompt: W.autoPrompt,
       prompt: $('#wbPrompt').value,
       view: W.view,
     };
@@ -717,6 +815,7 @@
     W.exprs = [];
     W.extraRefs = [];
     W.dirty = false;
+    W.autoPrompt = '';
     W.view = 'board';
     window.PoseWearCanvas?.clearLayout();
     saveDraft();
@@ -729,6 +828,7 @@
       W.exprs = snap.exprs;
       W.extraRefs = snap.extraRefs;
       W.dirty = snap.dirty;
+      W.autoPrompt = snap.autoPrompt;
       W.view = snap.view;
       render();
       if (snap.dirty) $('#wbPrompt').value = snap.prompt;
@@ -1125,7 +1225,11 @@
     toast(`已展开 ${W.poses.length} 个角度`);
     render();
   };
-  $('#wbPrompt').oninput = () => { W.dirty = true; saveDraft(); updateStart(); };
+  $('#wbPrompt').oninput = () => {
+    W.dirty = $('#wbPrompt').value !== (W.autoPrompt ?? '');
+    saveDraft();
+    updateStart();
+  };
   const promptDialog = $('#wbPromptDialog');
   $('#wbExpandPrompt').onclick = () => {
     promptDialog.returnValue = '';
@@ -1756,14 +1860,26 @@
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   }
 
+  const supportsTextSecurity = () => typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+    && CSS.supports('-webkit-text-security', 'disc');
+  function setKeyMasked(masked) {
+    const k = $('#cfKey');
+    const useCssMask = supportsTextSecurity();
+    k.classList.toggle('key-mask', masked && useCssMask);
+    k.type = masked && !useCssMask ? 'password' : 'text';
+    $('#cfEye').textContent = masked ? '显示' : '隐藏';
+  }
+
   function cfgOpen() {
-    $('#cfKey').type = 'password';
-    $('#cfEye').textContent = '显示';
+    setKeyMasked(true);
     cfgFill(cfg);
     openDialog($('#cfg'), $('[name=prov]:checked'));
   }
   const cfgClose = () => {
     cancelConnectionCheck();
+    const k = $('#cfKey');
+    k.type = 'text';
+    k.classList.add('key-mask');
     closeDialog($('#cfg'));
   };
 
@@ -1815,8 +1931,8 @@
   });
   $('#cfEye').onclick = () => {
     const k = $('#cfKey');
-    k.type = k.type === 'password' ? 'text' : 'password';
-    $('#cfEye').textContent = k.type === 'password' ? '显示' : '隐藏';
+    const currentlyMasked = k.type === 'password' || k.classList.contains('key-mask');
+    setKeyMasked(!currentlyMasked);
   };
   $('#cfSave').onclick = () => {
     const next = cfgRead();
@@ -1933,11 +2049,20 @@
 
   function track(task, state) {
     task.taskState = state;
-    if (state === 'queued' || state === 'running') liveTasks.set(task.t, task);
-    else liveTasks.delete(task.t);
-    // Persist resumable async tasks (carrying a provider taskId) or unsaved notices.
-    if (task.taskId || state === 'unsaved') {
-      save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+    if (state === 'queued' || state === 'running') {
+      liveTasks.set(task.t, task);
+      // Persist resumable async tasks (carrying a provider taskId).
+      if (task.taskId) {
+        save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+      }
+    } else {
+      liveTasks.delete(task.t);
+      if (state === 'failed' || state === 'cancelled') {
+        // Never retain failed or cancelled tasks in generation history.
+        removeRec(task.t).catch(() => {});
+      } else if (task.taskId || state === 'unsaved') {
+        save({ ...task }).catch(() => toast('无法保存任务记录，请检查浏览器存储权限'));
+      }
     }
     taskChanged();
   }
@@ -2461,6 +2586,9 @@
     });
   };
 
+  const removeRec = t => tx('readwrite', store => store.delete(t));
+  const dropTask = rec => !rec.after && (rec.taskState === 'failed' || rec.taskState === 'cancelled');
+
   async function save(rec) {
     await tx('readwrite', store => {
       store.put(rec);
@@ -2474,7 +2602,17 @@
     });
   }
 
-  const records = () => tx('readonly', store => store.getAll());
+  async function records() {
+    const list = (await tx('readonly', store => store.getAll())) || [];
+    const stale = list.filter(dropTask);
+    if (stale.length) {
+      await tx('readwrite', store => {
+        stale.forEach(rec => store.delete(rec.t));
+      }).catch(() => {});
+      return list.filter(rec => !dropTask(rec));
+    }
+    return list;
+  }
 
   async function restoreTasks() {
     for (const task of await records()) {
@@ -2571,6 +2709,7 @@
   }
 
   let initPromise;
+  let initialized = false;
   function init() {
     if (!initPromise) {
       initPromise = (async () => {
@@ -2583,6 +2722,8 @@
         if (!W.poses.length) W.poses = groups.pose.slice(0, 6);
         if (!W.exprs.length) W.exprs = groups.expr.slice(0, 1);
         if (!W.extraRefs.length) W.extraRefs = groups.extra;
+        initialized = true;
+        if (W.dirty && W.autoPrompt == null) W.autoPrompt = compose();
         hist();
       })().catch(error => {
         initPromise = null;
@@ -2787,6 +2928,7 @@
     $('#wbNeutral').checked = !!r.neutral;
     $('#wbPrompt').value = r.orig || r.prompt || '';
     W.dirty = !!$('#wbPrompt').value;
+    W.autoPrompt = compose();
     SV('wbMode', W.mode);
     SV('wbPl', W.pl);
     SV('wbBm', W.bm);
@@ -2854,6 +2996,7 @@
     $('#wbExtra').value = recipe.extra || '';
     if ($('#wbNeg')) $('#wbNeg').value = recipe.neg || '';
     W.view = 'board';
+    W.autoPrompt = compose();
     if (recipe.prompt != null && !keepCurrentPose) {
       $('#wbPrompt').value = recipe.prompt;
       W.dirty = true;
@@ -2949,7 +3092,7 @@
       save,
       hist: async () => (await records()).filter(r => r.after),
       records,
-      del: t => tx('readwrite', s => s.delete(t)),
+      del: removeRec,
       clear: () => tx('readwrite', s => s.clear()),
       put: r => tx('readwrite', s => s.put(r)),
       refreshHist: hist,
