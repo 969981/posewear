@@ -35,7 +35,27 @@ self.PoseWearImageProviders = (() => {
   const officialHost = /^(api\.openai\.com|generativelanguage\.googleapis\.com|ark\.[a-z0-9-]+\.(volces|bytepluses)\.com)$/;
   const imageSizes = { '2:3': '1024x1536', '3:4': '1024x1536', '9:16': '1024x1536', '1:1': '1024x1024', '4:3': '1536x1024', '16:9': '1536x1024' };
   const seedreamSizes = { auto: '1728x2304', '2:3': '1664x2496', '3:4': '1728x2304', '9:16': '1440x2560', '1:1': '2048x2048', '4:3': '2304x1728', '16:9': '2560x1440' };
-  const textOnlyWarning = '当前模型未接收参考图，本次仅按提示词生成。';
+
+  const openaiOrigin = new URL(providers.openai.base).origin;
+
+  function maxInputImages(settings, model, localPreset) {
+    const proto = protocol(settings);
+    if (proto === 'local' && localPreset) return 1;
+    if (proto === 'xai') return 5;
+    if (proto === 'edits' && model === 'dall-e-2') return 1;
+    if (settings.prov === 'openai' && /^gpt-image-2(?:[.-]|$)/.test(model)) {
+      if (!settings.base || (URL.canParse(settings.base) && new URL(settings.base).origin === openaiOrigin)) return 16;
+    }
+    if (proto === 'json' && settings.jsonField === 'single') return 1;
+    return Infinity;
+  }
+
+  function inputImageWarning(settings, model, count, localPreset) {
+    const limit = maxInputImages(settings, model, localPreset);
+    return count > limit
+      ? `当前模型最多支持 ${limit} 张参考图，单次需要 ${count} 张。请减少参考图或更换模型。`
+      : '';
+  }
 
   function protocol(settings) {
     if (settings.prov === 'openai') return 'edits';
@@ -271,12 +291,12 @@ self.PoseWearImageProviders = (() => {
     throw Error('模型没有返回图片' + (reason ? '（' + reason + '，可能触发了安全策略）' : '') + (text ? '\n模型回复：' + text.slice(0, 300) : ''));
   }
 
-  async function generations(job, params, images = job.images) {
+  async function generations(job, params) {
+    const { images } = job;
     const body = { model: job.model, prompt: job.prompt, n: 1, ...params };
     if (images.length) {
       const proto = protocol(job.settings);
       const field = proto === 'json' ? job.settings.jsonField : 'image';
-      if (field === 'single' && images.length > 1) throw Error('当前接口仅支持一张参考图。');
       const urls = await Promise.all(images.map(dataURL));
       if (field === 'single') body.image = urls[0];
       else if (field === 'images' || field === 'image_urls') body[field] = urls;
@@ -335,25 +355,17 @@ self.PoseWearImageProviders = (() => {
   async function generateSeedream(job) {
     const params = { size: seedreamSizes[job.ratio] || seedreamSizes.auto, response_format: 'b64_json', watermark: false };
     if (/seedream-4/.test(job.model)) params.sequential_image_generation = 'disabled';
-    try {
-      return { blob: await generations(job, params) };
-    } catch (error) {
-      if (!job.images.length || error.submitted || error.safe || error.status !== 400 || !/image|参考/i.test(error.message)) throw error;
-      return { blob: await generations(job, params, []), warn: textOnlyWarning };
-    }
+    return { blob: await generations(job, params) };
   }
 
   async function generateXai(job) {
     const body = { model: job.model, prompt: job.prompt, n: 1, response_format: 'b64_json' };
     if (job.ratio !== 'auto') body.aspect_ratio = job.ratio;
-    const urls = await Promise.all(job.images.slice(0, 5).map(dataURL));
+    const urls = await Promise.all(job.images.map(dataURL));
     if (urls.length === 1) body.image = { url: urls[0] };
     if (urls.length > 1) body.images = urls.map(url => ({ url }));
     const path = urls.length ? '/images/edits' : '/images/generations';
-    return {
-      blob: await resultBlob(await readResponse(job, path, body), job),
-      warn: job.images.length > 5 ? 'xAI 参考图最多 5 张，已只发送前 5 张。' : ''
-    };
+    return { blob: await resultBlob(await readResponse(job, path, body), job) };
   }
 
   async function edits(job, size, field) {
@@ -361,8 +373,7 @@ self.PoseWearImageProviders = (() => {
     const single = job.model === 'dall-e-2';
     form.set('model', job.model);
     form.set('prompt', job.prompt);
-    const images = single ? job.images.slice(0, 1) : job.images;
-    images.forEach((image, i) => form.append(field, image, 'ref-' + (i + 1) + '.jpg'));
+    job.images.forEach((image, i) => form.append(field, image, 'ref-' + (i + 1) + '.jpg'));
     form.set('n', '1');
     if (size) form.set('size', single && size === 'auto' ? '1024x1024' : size);
     if (job.settings.prov === 'custom' && job.settings.responseFormat) form.set('response_format', job.settings.responseFormat);
@@ -393,6 +404,8 @@ self.PoseWearImageProviders = (() => {
   function execute(job) {
     // A restored task may only query the original provider, never submit another image.
     if (job.resumeTaskId) return pollTask(job, job.resumeTaskId).then(blob => ({ blob }));
+    const warning = inputImageWarning(job.settings, job.model, job.images.length, !!job.checkpoint);
+    if (warning) throw Error(warning);
     switch (protocol(job.settings)) {
       case 'local': return generateLocal(job);
       case 'gemini': return generateGemini(job);
@@ -451,5 +464,5 @@ self.PoseWearImageProviders = (() => {
     };
   }
 
-  return { providers, relayPresets, generateImage, testConnection, nice };
+  return { providers, relayPresets, generateImage, testConnection, nice, maxInputImages, inputImageWarning };
 })();

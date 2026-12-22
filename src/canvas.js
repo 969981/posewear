@@ -64,9 +64,9 @@
   }
 
   let saveTimer = null;
-  function persist() {
+  function persist(immediate = false) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
+    const save = () => {
       SV(STORAGE_KEY, {
         tx: Math.round(state.tx),
         ty: Math.round(state.ty),
@@ -76,7 +76,9 @@
         hub: state.hub,
         notes: state.notes,
       });
-    }, 180);
+    };
+    if (immediate) save();
+    else saveTimer = setTimeout(save, 180);
   }
 
   function vpMetrics() {
@@ -518,13 +520,18 @@
     if (ph0) ph0.dataset.layout = compactMode ? 'compact' : 'spatial';
     const tools = $('#wbCanvasTools');
     const zoomBar = $('#wbCanvasZoom');
-    const hideTools = compactMode && isSample && !state.notes.length;
+    const hasCanvasContent = (!isSample && refsList.length > 0) || state.notes.length > 0 || resultsList.length > 0;
+    const hideTools = compactMode && !hasCanvasContent;
     if (tools) {
       tools.hidden = hideTools;
       const spatialOnly = compactMode || (isSample && !state.notes.length);
       tools.querySelectorAll('[data-cv-act="tidy"], [data-cv-act="fit"], [data-cv-act="wires"]').forEach(b => {
         b.hidden = spatialOnly;
       });
+      const clearBtn = tools.querySelector('[data-cv-act="clear"]');
+      if (clearBtn) clearBtn.hidden = !hasCanvasContent;
+      const clearSep = tools.querySelector('[data-cv-clear-sep]');
+      if (clearSep) clearSep.hidden = !hasCanvasContent || spatialOnly;
     }
     if (zoomBar) zoomBar.hidden = compactMode;
     const wireBtn = $('#wbCanvasTools [data-cv-act="wires"]');
@@ -701,7 +708,12 @@
     lastRefSig = '';
     userCamera = false;
     outPos.clear();
-    persist();
+    persist(true);
+  }
+
+  function clearAll() {
+    state.notes = [];
+    clearLayout();
   }
 
   // ---------- Pointer Interactions (Pan / Drag Node / Resize / Drag Hub / Drag Note / Drag Output / Pinch) ----------
@@ -975,6 +987,8 @@
           persist();
         } else if (hudAct === 'zen') {
           setZen(!zenMode);
+        } else if (hudAct === 'clear') {
+          api?.requestClearCanvas?.();
         }
         return;
       }
@@ -1057,7 +1071,7 @@
 
     // Keyboard shortcuts when Studio is active and not typing
     const hasOpenModal = () => ['#pk', '#cfg', '#recipeBox', '#helpBox', '#cmdPal', '#cmpModal', '#lb', '#ageBox', '#privBox', '#tgView', '#sketchModal']
-      .some(sel => $(sel)?.hidden === false) || !!$('#wbPromptDialog[open]');
+      .some(sel => $(sel)?.hidden === false) || !!$('#wbPromptDialog[open]') || !!$('#wbClearDialog[open]');
     addEventListener('keydown', e => {
       if (!document.body.classList.contains('studio')) return;
       const ae = document.activeElement;
@@ -1158,6 +1172,7 @@
     isZen: () => zenMode,
     linkedNotesText,
     clearLayout,
+    clearAll,
     getState: () => ({
       tx: state.tx,
       ty: state.ty,

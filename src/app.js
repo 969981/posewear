@@ -897,7 +897,7 @@
 
   // Floating dock quick generation
   const trayDraft = LS('trayDraft');
-  let tgAutoPrompt = '';
+  let tgAutoPrompt = trayDraft?.autoPrompt || '';
   let tgEdited = trayDraft?.prompt != null;
   const trayJobs = new Set();
   let tgRecs = [];
@@ -911,7 +911,12 @@
   }
 
   function saveTrayDraft() {
-    SV('trayDraft', { prompt: tgEdited ? $('#tgPrompt').value : null, count: $('#tgN').value, ratio: $('#tgAR').value });
+    SV('trayDraft', {
+      prompt: tgEdited ? $('#tgPrompt').value : null,
+      autoPrompt: tgEdited ? tgAutoPrompt : null,
+      count: $('#tgN').value,
+      ratio: $('#tgAR').value,
+    });
   }
 
   function groupSelection(items) {
@@ -926,16 +931,20 @@
     const reset = $('#tgResetPrompt');
     $('#tgProv').textContent = window.WB && WB.configured() ? WB.provLabel() : '未配置 API';
     $('#tgCfg .dot').classList.toggle('on', !!window.WB?.configured());
-    if (!visibleSelection().length) {
-      tgAutoPrompt = '';
-      if (!tgEdited) editor.value = '';
-      if (reset) reset.hidden = true;
-      return;
-    }
     if (!window.WB) return;
-    tgAutoPrompt = WB.selectionPrompt(traySelection(), st.tl);
+    const preview = WB.selectionPreview(traySelection(), st.tl);
+    syncTrayWarning(preview.warning);
+    const previous = tgAutoPrompt;
+    tgAutoPrompt = preview.prompt;
     if (!tgEdited) editor.value = tgAutoPrompt;
-    if (reset) reset.hidden = !tgEdited;
+    else if (previous !== tgAutoPrompt) {
+      // Older drafts and standalone text have no generated baseline to replace.
+      if (previous) editor.value = WB.mergeEditedPrompt(editor.value, previous, tgAutoPrompt);
+      tgEdited = editor.value !== tgAutoPrompt;
+      saveTrayDraft();
+    }
+    if (reset) reset.hidden = !tgEdited || !preview.inputs.length;
+    return preview;
   }
 
   $('#tgResetPrompt').onclick = () => {
@@ -946,10 +955,8 @@
     toast('已按当前选择重新生成提示词');
   };
   $('#tgCopyDraft').onclick = () => {
-    const g = traySelection();
-    const inputs = [...g.portrait.slice(0, 1), ...g.garment.slice(0, 2), ...g.pose.slice(0, 6), ...g.expr.slice(0, 1)];
-    const other = visibleSelection().filter(it => !inputs.includes(it));
-    copyBrief($('#tgPrompt').value, [...inputs, ...other], st.tl, '提示词');
+    const { inputs } = tgSync();
+    copyBrief($('#tgPrompt').value, inputs, st.tl, '提示词');
   };
   $('#tgPrompt').oninput = e => {
     tgEdited = e.target.value !== tgAutoPrompt;
@@ -957,6 +964,14 @@
     saveTrayDraft();
   };
   $('#tgN').onchange = $('#tgAR').onchange = saveTrayDraft;
+
+  function syncTrayWarning(warning) {
+    const el = $('#tgWarn');
+    el.hidden = !warning;
+    el.textContent = warning;
+    $('#tgGo').disabled = !!warning;
+    $('#tgGo').title = warning;
+  }
 
   function tgStat(text) {
     const el = $('#tgStat');
@@ -1006,10 +1021,11 @@
   }
 
   $('#tgStudio').onclick = async () => {
+    tgSync();
     const items = visibleSelection();
     const promptVal = $('#tgPrompt').value.trim();
     const draft = items.length || promptVal
-      ? { prompt: tgEdited ? promptVal : '', lang: st.tl, count: $('#tgN').value, ratio: $('#tgAR').value }
+      ? { prompt: tgEdited ? promptVal : '', autoPrompt: tgAutoPrompt, lang: st.tl, count: $('#tgN').value, ratio: $('#tgAR').value }
       : null;
     if (await sendToStudio(items, false, draft)) {
       closeTray(false);
@@ -1025,6 +1041,7 @@
     if (!visibleSelection().length && !$('#tgPrompt').value.trim()) return $('#tgPrompt').focus();
     tgSync();
     const go = $('#tgGo');
+    if (go.disabled) return;
     go.textContent = '加入队列';
     $('#tgStop').hidden = false;
     const pv = $('#tgPrompt').value.trim();
