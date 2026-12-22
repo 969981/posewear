@@ -332,6 +332,7 @@ const catalogs = {
     await page.locator('#wbClearDialog[open]').waitFor({ state: 'visible' });
     await page.locator('#wbClearDialog button[value="confirm"]').click();
     await page.locator('#wbClearDialog[open]').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => WB._W.persons.length === 0);
     const cleared = await page.evaluate(() => ({
       persons: WB._W.persons.length,
       garments: WB._W.garments.length,

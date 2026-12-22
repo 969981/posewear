@@ -937,14 +937,23 @@
     toast('已清除画布');
   }
 
+  let clearHandled = false;
   function requestClearCanvas() {
     if (!clearDialog) return;
+    clearHandled = false;
     clearDialog.returnValue = '';
     clearDialog.showModal();
   }
   if (clearDialog) {
+    clearDialog.addEventListener('submit', e => {
+      if (e.submitter?.value === 'confirm') {
+        clearHandled = true;
+        clearCanvasNow();
+      }
+    });
     clearDialog.onclose = () => {
-      if (clearDialog.returnValue === 'confirm') clearCanvasNow();
+      if (!clearHandled && clearDialog.returnValue === 'confirm') clearCanvasNow();
+      clearHandled = false;
     };
     clearDialog.addEventListener('click', e => {
       if (e.target === clearDialog) clearDialog.close('cancel');
