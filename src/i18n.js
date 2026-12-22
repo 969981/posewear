@@ -701,7 +701,6 @@
     "生成记录读取失败。": ["Could not read generation history.","生成履歴を読み込めません。","Không đọc được lịch sử tạo ảnh.","Oluşturma geçmişi okunamadı."],
     "外链图片请到原站查看": ["View externally hosted images on the source site","外部配信の画像は提供元でご覧ください","Xem ảnh liên kết ngoài tại trang nguồn","Harici barındırılan görselleri kaynak sitede görüntüleyin"],
     "在": ["Visit","アクセス先：","tại","Ziyaret edin:"],
-    "创建密钥；gpt-image-1 需要已验证的组织。": ["to create a key. An organization verified by OpenAI is required for gpt-image-1.","でキーを作成します。gpt-image-1 には認証済みの組織が必要です。","để tạo key. gpt-image-1 yêu cầu tổ chức đã được OpenAI xác minh.","adresinden anahtar oluşturun. gpt-image-1 için OpenAI tarafından doğrulanmış bir kuruluş gerekir."],
     "免费获取 API Key（AIza 开头）。": ["to get an API key starting with AIza.","で AIza から始まる API キーを取得できます。","để nhận API key bắt đầu bằng AIza.","adresinden AIza ile başlayan ücretsiz API anahtarı alın."],
     "火山方舟控制台": ["Volcengine Ark Console","Volcengine Ark コンソール","Bảng điều khiển Volcengine Ark","Volcengine Ark Konsolu"],
     "开通 Seedream 模型并创建 API Key；会自动走本站代理。": ["to enable Seedream and create an API key. Requests use the site proxy.","で Seedream を有効にして API キーを作成します。サイトのプロキシ経由で接続します。","để bật Seedream và tạo API key. Yêu cầu đi qua proxy của trang.","üzerinden Seedream'i etkinleştirip API anahtarı oluşturun. İstekler site proxy'sini kullanır."],
@@ -948,6 +947,7 @@
   };
 
   const formats = [
+    [/^创建密钥。模型留空时使用 (.+)。$/, (m,t,loc) => loc==='en' ? 'to create an API key. Leave the model blank to use '+m[1]+'.' : loc==='vi' ? 'để tạo khóa API. Nếu để trống tên mô hình, hệ thống sẽ dùng '+m[1]+'.' : loc==='tr' ? 'adresinden API anahtarı oluşturun. Model alanını boş bırakırsanız '+m[1]+' kullanılır.' : 'で API キーを作成します。モデル名を空欄にすると '+m[1]+' が使われます。'],
     [/^连接成功：模型 (.+) 可用$/, (m,t,loc) => loc==='en' ? 'Connected. '+m[1]+' is available.' : loc==='vi' ? 'Đã kết nối. '+m[1]+' khả dụng.' : loc==='tr' ? 'Bağlandı. '+m[1]+' kullanılabilir.' : '接続しました。'+m[1]+' を利用できます。'],
     [/^连接成功：共 (\d+) 个模型(?:，包含 (.+)|，但未找到 (.+)（中转可能不列出，可直接尝试）)?$/, (m,t,loc) => {
       const count = loc==='en' ? 'Connected. Models: '+m[1]+'.' : loc==='vi' ? 'Đã kết nối. Số mô hình: '+m[1]+'.' : loc==='tr' ? 'Bağlandı. Modeller: '+m[1]+'.' : '接続しました。モデル数：'+m[1]+'。';

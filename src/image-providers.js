@@ -4,10 +4,10 @@
 // Load the same fingerprinted script in dedicated workers. No blob: script or extra build entry.
 self.PoseWearImageProviders = (() => {
   const workerURL = typeof document !== 'undefined' && document.currentScript?.src;
+  const openaiModels = ['gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2'];
   const providers = {
     openai: {
-      name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-image-1',
-      models: ['gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2', 'gpt-image-1.5', 'gpt-image-1', 'gpt-image-1-mini', 'dall-e-2']
+      name: 'OpenAI', base: 'https://api.openai.com/v1', model: openaiModels[0], models: openaiModels
     },
     gemini: {
       name: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash-image',

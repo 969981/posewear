@@ -1,6 +1,52 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require('playwright');
 const { origin, serveSite } = require('./fixtures/site');
+
+async function checkOfficialOpenAI(page) {
+  const defaults = ['gpt-image-2.5-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2'];
+  const image = path.join(__dirname, 'fixtures/mk1.png');
+  const calls = [];
+  await page.route('https://api.openai.com/**', async route => {
+    const req = route.request();
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    const form = req.headers()['content-type'].includes('multipart')
+      ? await new Response(req.postDataBuffer(), { headers: req.headers() }).formData() : null;
+    calls.push([new URL(req.url()).pathname, form ? form.get('model') : req.postDataJSON().model, form?.getAll('image[]').length || 0]);
+    await route.fulfill({ headers, json: { data: [{ b64_json: fs.readFileSync(image, 'base64') }] } });
+  });
+  await page.click('#wbCfg');
+  assert.equal(await page.inputValue('#cfModel'), '');
+  assert.equal(await page.getAttribute('#cfModel', 'placeholder'), defaults[0]);
+  assert.deepEqual(await page.locator('#cfModels option').evaluateAll(opts => opts.map(o => o.value)), defaults);
+  assert.ok((await page.textContent('#cfHelp')).includes(defaults[0]));
+  await page.fill('#cfKey', 'fixture-only');
+  await page.click('#cfSave');
+  await page.reload();
+  await page.waitForFunction(() => window.WB);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.wbCfg).model), '');
+  const generate = () => page.evaluate(async () => (await WB.quick({ prompt: 'still life' })).got[0]?.model);
+  assert.equal(await generate(), defaults[0]);
+  await page.setInputFiles('#wbFile', image);
+  await page.waitForFunction(() => WB._W.persons.length === 1);
+  assert.equal(await generate(), defaults[0]);
+
+  // Explicit models, including previously saved IDs, must never be silently reassigned.
+  await page.click('#wbCfg');
+  await page.fill('#cfModel', 'gpt-image-1');
+  await page.click('#cfSave');
+  await page.reload();
+  await page.waitForFunction(() => window.WB);
+  assert.equal(await generate(), 'gpt-image-1');
+  assert.deepEqual(calls, [
+    ['/v1/images/generations', defaults[0], 0],
+    ['/v1/images/edits', defaults[0], 1],
+    ['/v1/images/generations', 'gpt-image-1', 0],
+  ]);
+  console.log('PASS OpenAI model choices, blank model for generation and editing, and explicit model persistence');
+}
 
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
@@ -8,8 +54,11 @@ const { origin, serveSite } = require('./fixtures/site');
     const page = await browser.newPage({ serviceWorkers: 'block', locale: 'zh-CN' });
     await page.route('**/*', serveSite());
     await page.goto(origin + '/#studio');
+    await checkOfficialOpenAI(page);
     await page.click('#wbCfg');
+    assert.equal(await page.inputValue('#cfModel'), 'gpt-image-1');
     await page.check('[name=prov][value=custom]');
+    assert.equal(await page.getAttribute('#cfModel', 'placeholder'), 'gpt-image-1');
     await page.fill('#cfKey', 'previous');
     await page.click('[data-preset=xai]');
     assert.equal(await page.inputValue('#cfKey'), '');
