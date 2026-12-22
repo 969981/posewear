@@ -1817,7 +1817,7 @@
     $('#cfHelp').innerHTML =
       ({
         local: preset ? '使用一张参考图。测试连接后选择模型。' : '使用本机已启动的引擎。',
-        openai: '在 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a> 创建密钥；gpt-image-1 需要已验证的组织。',
+        openai: `在 <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a> 创建密钥。模型留空时使用 ${esc(P.model)}。`,
         gemini: '在 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> 免费获取 API Key（AIza 开头）。',
         seedream: '在 <a href="https://console.volcengine.com/ark" target="_blank" rel="noopener">火山方舟控制台</a> 开通 Seedream 模型并创建 API Key；会自动走本站代理。',
       })[settings.prov] || '';
