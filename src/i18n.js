@@ -637,6 +637,7 @@
     "旧记录的服装和姿势需重选": ["Select the outfit and poses again for this older record","以前の記録の衣装とポーズを選び直してください","Hãy chọn lại trang phục và tư thế cho bản ghi cũ này","Bu eski kayıt için kıyafet ve pozları yeniden seçin"],
     "请核对当前服务商及模型": ["Check the current provider and model","現在のプロバイダーとモデルを確認してください","Hãy kiểm tra nhà cung cấp và mô hình hiện tại","Mevcut sağlayıcı ve modeli kontrol edin"],
     "部分参考图需重选": ["Select unavailable references again","一部の参考画像を選び直してください","Hãy chọn lại các ảnh tham chiếu không khả dụng","Kullanılamayan referansları yeniden seçin"],
+    "参考图数量已变化，已重新生成提示词，请核对": ["The reference count changed. Check the rebuilt prompt.","参照画像の枚数が変わりました。再生成したプロンプトを確認してください。","Số ảnh tham chiếu đã thay đổi. Hãy kiểm tra lại prompt vừa tạo.","Referans sayısı değişti. Yeniden oluşturulan istemi kontrol edin."],
     "部分素材库未能加载": ["Some libraries could not be loaded","一部の素材集を読み込めませんでした","Một số thư viện không tải được","Bazı kitaplıklar yüklenemedi"],
     "部分人物照片需重选": ["Select the unavailable portraits again","一部の人物写真を選び直してください","Hãy chọn lại các chân dung không khả dụng","Kullanılamayan portreleri yeniden seçin"],
     "历史选材未能载入，请重试": ["Could not restore references. Please retry.","履歴の素材を読み込めません。再試行してください。","Không khôi phục được tư liệu. Hãy thử lại.","Referanslar geri yüklenemedi. Lütfen tekrar deneyin."],
@@ -950,7 +951,7 @@
     "多人同框": ["Group shot","複数人同枠","Nhiều người chung khung","Grup çekimi"],
     "一键清除画布": ["Clear canvas","キャンバスを一括クリア","Xóa nhanh bảng vẽ","Tuvali tek tıkla temizle"],
     "清除画布？": ["Clear canvas?","キャンバスをクリアしますか？","Xóa toàn bộ bảng vẽ?","Tuval temizlensin mi?"],
-    "将清空当前画布中的参考素材、便签与预览结果（不影响已保存的生成记录）。": ["This removes all references, sticky notes, and preview results from the canvas. Saved generation history will not be affected.","現在のキャンバス上の参考素材・付箋・プレビュー結果をすべて消去します（保存済みの生成履歴には影響しません）。","Thao tác này sẽ xóa toàn bộ tư liệu tham chiếu, ghi chú và kết quả xem trước trên bảng vẽ (không ảnh hưởng lịch sử đã lưu).","Tuvaldeki tüm referanslar, yapışkan notlar ve önizleme sonuçları temizlenir (kayıtlı oluşturma geçmişi etkilenmez)."],
+    "将清空参考素材、便签和预览结果，并删除手动编辑的提示词、补充要求和负向提示词。此操作无法撤销。已保存的生成记录不受影响。": ["This clears references, notes and previews and deletes your prompt edits, additional instructions and negative prompt. You can’t undo this. Saved history won’t be affected.","参考素材、付箋、プレビュー、手動で編集したプロンプト、追加の指定、ネガティブプロンプトを削除します。この操作は取り消せません。保存済みの生成履歴は残ります。","Thao tác này sẽ xóa tư liệu tham chiếu, ghi chú, bản xem trước, prompt đã chỉnh sửa, yêu cầu bổ sung và prompt phủ định. Bạn không thể hoàn tác. Lịch sử đã lưu vẫn được giữ lại.","Referanslar, notlar, önizlemeler, düzenlediğiniz istem, ek talimatlar ve negatif istem silinecek. Bu işlem geri alınamaz. Kayıtlı geçmiş korunur."],
     "确认清除": ["Clear canvas","クリアする","Xác nhận xóa","Temizle"],
     "已清除画布": ["Canvas cleared","キャンバスをクリアしました","Đã xóa bảng vẽ","Tuval temizlendi"],
   };
@@ -1006,7 +1007,7 @@
     [/^已导入 (\d+) 个方案$/, (m,t,loc) => loc==='en' ? 'Imported '+m[1]+' recipes' : loc==='vi' ? 'Đã nhập '+m[1]+' công thức' : loc==='tr' ? m[1]+' tarif içe aktarıldı' : m[1]+'件のレシピを読み込みました'],
     [/^已应用 (.+) 预设，请填入 API Key$/, (m,t,loc) => loc==='en' ? 'Applied '+t(m[1])+' preset. Enter your API key.' : loc==='vi' ? 'Đã áp dụng cài đặt sẵn '+t(m[1])+'. Hãy nhập API Key.' : loc==='tr' ? t(m[1])+' ön ayarı uygulandı. API anahtarınızı girin.' : t(m[1])+' のプリセットを適用しました。API キーを入力してください。'],
     [/^已应用 (.+) 预设，请填入你的中转 Base URL 与 API Key$/, (m,t,loc) => loc==='en' ? 'Applied '+t(m[1])+' preset. Enter your relay Base URL and API key.' : loc==='vi' ? 'Đã áp dụng cài đặt sẵn '+t(m[1])+'. Hãy nhập Base URL trung chuyển và API Key.' : loc==='tr' ? t(m[1])+' ön ayarı uygulandı. Aktarma Base URL ve API anahtarınızı girin.' : t(m[1])+' のプリセットを適用しました。中継 Base URL と API キーを入力してください。'],
-    [/^当前模型最多支持 (\d+) 张参考图，本次单张将发送 (\d+) 张，超出部分可能无法生效或报错。$/, (m,t,loc) => loc==='en' ? 'This model supports up to '+m[1]+' reference images. This request includes '+m[2]+'; extra images may be ignored or fail.' : loc==='vi' ? 'Mô hình này hỗ trợ tối đa '+m[1]+' ảnh tham chiếu. Yêu cầu này gửi '+m[2]+' ảnh; ảnh vượt mức có thể bị bỏ qua hoặc lỗi.' : loc==='tr' ? 'Bu model en fazla '+m[1]+' referans görseli destekler. Bu istekte '+m[2]+' görsel gönderilecek; fazlası yok sayılabilir veya hata verebilir.' : 'このモデルは最大 '+m[1]+' 枚の参照画像に対応しています。今回は '+m[2]+' 枚を送信するため、超過分は反映されないかエラーになる可能性があります。'],
+    [/^当前模型最多支持 (\d+) 张参考图，单次需要 (\d+) 张。请减少参考图或更换模型。$/, (m,t,loc) => loc==='en' ? 'This model accepts up to '+m[1]+' reference '+(m[1]==='1'?'image':'images')+' per request. This request needs '+m[2]+'. Remove references or switch models.' : loc==='vi' ? 'Mô hình này hỗ trợ tối đa '+m[1]+' ảnh tham chiếu mỗi lần. Yêu cầu này cần '+m[2]+' ảnh. Hãy bớt ảnh hoặc đổi mô hình.' : loc==='tr' ? 'Bu model istek başına en fazla '+m[1]+' referans görseli destekler. Bu istek için '+m[2]+' görsel gerekiyor. Görsel sayısını azaltın veya modeli değiştirin.' : 'このモデルで使用できる参照画像は1回につき最大'+m[1]+'枚です。今回は'+m[2]+'枚必要です。参照画像を減らすか、モデルを変更してください。'],
   ];
 
   const textState = new WeakMap();

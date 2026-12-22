@@ -529,7 +529,8 @@
           <div class="err" id="wbErr" hidden></div>
         </div>
 
-        <div class="warn" id="wbWarn" hidden></div>
+        <div class="warn" id="wbWarn" role="status" hidden></div>
+        <div class="warn" id="wbRunWarn" role="status" hidden></div>
         <div class="res" id="wbRes" hidden></div>
         <div class="row out-act" id="wbOutAct" hidden>
           <button class="sm" id="wbDl">下载</button>
@@ -684,7 +685,7 @@
       <dialog id="wbClearDialog" class="confirm-dialog" aria-labelledby="wbClearTitle" aria-describedby="wbClearDesc">
         <form method="dialog">
           <h2 id="wbClearTitle">清除画布？</h2>
-          <p id="wbClearDesc">将清空当前画布中的参考素材、便签与预览结果（不影响已保存的生成记录）。</p>
+          <p id="wbClearDesc">将清空参考素材、便签和预览结果，并删除手动编辑的提示词、补充要求和负向提示词。此操作无法撤销。已保存的生成记录不受影响。</p>
           <div class="confirm-actions">
             <button type="submit" value="cancel" class="sm ghost">取消</button>
             <button type="submit" value="confirm" class="sm pri">确认清除</button>
@@ -909,6 +910,7 @@
               </select>
             </label>
           </div>
+          <div class="warn" id="tgWarn" role="status" hidden></div>
           <div class="tgen-tasks">
             <p class="tgen-stat" id="tgStat" role="status" hidden></p>
             <button id="tgStop" class="sm ghost" hidden>停止</button>

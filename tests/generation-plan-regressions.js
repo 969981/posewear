@@ -247,7 +247,7 @@ const catalogs = {
 
     // 6. maxInputImages pre-check warning for xAI (>5 images)
     await page.evaluate(async () => {
-      Object.assign(WB._cfg, { prov: 'custom', proto: 'xai', base: 'https://api.x.ai', model: 'grok-imagine-image-2.0', key: 'fixture-only', proxy: false });
+      Object.assign(WB._cfg, { prov: 'custom', proto: 'xai', base: 'https://api.x.ai', model: 'grok-imagine-image-2.0', key: 'fixture-only', proxy: true });
       WB._W.bm = 'sheet';
       await WB.setSel({
         portrait: APP.DATA.portrait.slice(0, 3),
@@ -258,6 +258,59 @@ const catalogs = {
     const warnText = await page.locator('#wbWarn').innerText();
     assert.match(warnText, /最多支持 5 张参考图.*6 张/);
     assert.ok(await page.locator('#wbWarn').isVisible());
+    assert.ok(await page.isDisabled('#wbGo'));
+    assert.ok(await page.isDisabled('#wbZenGo'));
+    const requests = [];
+    await page.route(origin + '/api/proxy', route => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ status: 429, json: { error: { message: 'mock limit' } } });
+    });
+    const blocked = await page.evaluate(async () => {
+      const selection = {
+        portrait: APP.DATA.portrait.slice(0, 3),
+        garment: APP.DATA.costume.slice(0, 2),
+        pose: [APP.DATA.pose[0]],
+      };
+      Object.values(selection).flat().forEach(it => APP.toggleSel(it.k));
+      const handle = WB.submit({ selection });
+      return [handle.id, handle.state, (await handle.result).errs[0]?.message, WB.activeTasks().length];
+    });
+    assert.deepEqual(blocked, [null, 'failed', warnText, 0]);
+    await page.click('#trayFab');
+    assert.equal(await page.innerText('#tgWarn'), warnText);
+    assert.ok(await page.isDisabled('#tgGo'));
+    await page.locator('#trayItems button[data-k]').last().click();
+    assert.ok(await page.isHidden('#tgWarn'));
+    assert.ok(await page.isEnabled('#tgGo'));
+    await page.click('#trayClear');
+    await page.click('#trayMin');
+    assert.equal(requests.length, 0);
+
+    // A six-image board can send two five-image requests, but neither can
+    // be retried through a newly selected single-image endpoint.
+    await page.evaluate(() => WB.setSel({
+      portrait: APP.DATA.portrait.slice(0, 3),
+      garment: [APP.DATA.costume[0]],
+      pose: APP.DATA.pose.slice(0, 2),
+    }));
+    assert.ok(await page.isDisabled('#wbGo'));
+    await page.click('#wbBatch [data-bm=each]');
+    assert.ok(await page.isHidden('#wbWarn'));
+    assert.ok(await page.isEnabled('#wbGo'));
+    await page.click('#wbGo');
+    await page.waitForSelector('#wbRetry');
+    assert.deepEqual(requests.map(body => body.images.length), [5, 5]);
+    await page.evaluate(async () => {
+      Object.assign(WB._cfg, { proto: 'json', jsonField: 'single' });
+      await WB.setSel({ portrait: [APP.DATA.portrait[0]] });
+    });
+    assert.ok(await page.isEnabled('#wbGo'));
+    await page.click('#wbRetry');
+    assert.match(await page.textContent('#toast'), /最多支持 1 张参考图.*5 张/);
+    assert.ok(await page.isVisible('#wbErr'));
+    assert.equal(await page.evaluate(() => WB.activeTasks().length), 0);
+    assert.equal(requests.length, 2);
+    await page.evaluate(() => { WB._cfg.proto = 'xai'; });
 
     // Verify maxInputImages helper values directly
     const limits = await page.evaluate(() => {
@@ -266,6 +319,10 @@ const catalogs = {
         xai: fn({ prov: 'custom', proto: 'xai' }, 'grok-imagine-image-2.0'),
         dalle2: fn({ prov: 'openai' }, 'dall-e-2'),
         gptImage: fn({ prov: 'openai' }, 'gpt-image-1'),
+        gptImage2: fn({ prov: 'openai' }, 'gpt-image-2'),
+        gptImage2Flare: fn({ prov: 'openai', base: 'https://api.openai.com/v1' }, 'gpt-image-2.5-flare'),
+        otherBase: fn({ prov: 'openai', base: 'https://relay.example/v1' }, 'gpt-image-2'),
+        custom: fn({ prov: 'custom', proto: 'edits' }, 'gpt-image-2'),
         jsonSingle: fn({ prov: 'custom', proto: 'json', jsonField: 'single' }, 'foo'),
         jsonArray: fn({ prov: 'custom', proto: 'json', jsonField: 'images' }, 'foo'),
       };
@@ -273,8 +330,33 @@ const catalogs = {
     assert.equal(limits.xai, 5);
     assert.equal(limits.dalle2, 1);
     assert.equal(limits.gptImage, Infinity);
+    assert.equal(limits.gptImage2, 16);
+    assert.equal(limits.gptImage2Flare, 16);
+    assert.equal(limits.otherBase, Infinity);
+    assert.equal(limits.custom, Infinity);
     assert.equal(limits.jsonSingle, 1);
     assert.equal(limits.jsonArray, Infinity);
+    // Direct provider calls must fail before POST rather than silently drop references.
+    for (const config of [
+      [{ proto: 'xai' }, 'grok', 6],
+      [{ proto: 'edits' }, 'dall-e-2', 2],
+      [{ proto: 'json', jsonField: 'single' }, 'single', 2],
+      [{ prov: 'openai', base: '' }, 'gpt-image-2', 17],
+    ]) {
+      const error = await page.evaluate(async ([settings, model, count]) => {
+        const image = new Blob(['fixture'], { type: 'image/png' });
+        try {
+          await PoseWearImageProviders.generateImage({
+            settings: { ...WB._cfg, ...settings }, model,
+            images: Array(count).fill(image), prompt: 'test', ratio: 'auto', signal: new AbortController().signal,
+          });
+        } catch (e) {
+          return e.message;
+        }
+      }, config);
+      assert.match(error, /最多支持 .*张参考图/);
+    }
+    assert.equal(requests.length, 2);
 
     // 7. Seedream 400 image error must NOT silently retry without reference images
     const seedreamResult = await page.evaluate(async () => {
@@ -347,6 +429,84 @@ const catalogs = {
     );
     assert.match(cleared.toast, /已清除画布/);
     assert.ok(await clearBtn.isHidden(), 'Clear canvas button should hide after clearing');
+
+    // Inspect actual worker requests. The edited lines below all change number when split.
+    const sent = [];
+    await page.route(origin + '/api/proxy', route => {
+      const body = route.request().postDataJSON();
+      sent.push({ prompt: body.prompt, count: body.images.length });
+      return route.fulfill({ json: { data: [{ b64_json: mkPng.toString('base64') }] } });
+    });
+    await page.evaluate(async () => {
+      Object.assign(WB._cfg, { proto: 'json', jsonField: 'images', base: 'https://relay.example', model: 'fixture' });
+      await WB.setSel({
+        portrait: [APP.DATA.portrait[0]], pose: APP.DATA.pose,
+        extra: [APP.DATA.hair[0], ...APP.DATA.prop],
+      });
+    });
+    await page.click('#wbCanvasTools [data-cv-act=note]');
+    await page.fill('#wbCanvasNotes textarea', 'rim light');
+    const mixedDraft = (await page.inputValue('#wbPrompt'))
+      .replace('long straight black hair', 'curly black hair')
+      .replace('paper umbrella', 'blue umbrella')
+      .replace('sitting pose', 'sitting cross-legged')
+      .replace('Use the sketch', 'Keep hands open. Use the sketch');
+    await page.fill('#wbPrompt', mixedDraft);
+    await page.click('#wbGo');
+    await page.waitForFunction(() => !WB.busy());
+    assert.equal(sent.length, 2);
+    for (const { prompt, count } of sent) {
+      assert.equal(count, 5);
+      assert.match(prompt, /Hairstyle: use image 3 .*curly black hair/);
+      assert.match(prompt, /Prop \(image 5\): blue umbrella/);
+      assert.match(prompt, /Keep hands open/);
+      assert.match(prompt, /Additional: rim light/);
+      assert.doesNotMatch(prompt, /image 6|paper umbrella/);
+    }
+    assert.equal(sent.filter(x => /image 2 .*sitting cross-legged/.test(x.prompt)).length, 1);
+    assert.equal(sent.filter(x => /image 2 .*standing pose/.test(x.prompt)).length, 1);
+
+    // Appending a second portrait must move the outfit in the dock, actual request and handoff.
+    await page.evaluate(() => {
+      APP.toggleSel(APP.DATA.portrait[0].k);
+      APP.toggleSel(APP.DATA.costume[0].k);
+    });
+    await page.click('#trayFab');
+    await page.click('#trayComboBox summary');
+    await page.click('#tray [data-tl=zh]');
+    await page.fill('#tgPrompt', (await page.inputValue('#tgPrompt')) + '\n晴天');
+    await page.evaluate(() => APP.toggleSel(APP.DATA.portrait[1].k));
+    const updated = await page.inputValue('#tgPrompt');
+    assert.match(updated, /第 3 张是放在隐形人台上的服装/);
+    assert.match(updated, /晴天$/);
+    assert.doesNotMatch(updated, /rim light/);
+    await page.click('#tgGo');
+    await page.waitForFunction(() => !WB.busy());
+    assert.equal(sent[2].count, 3);
+    assert.match(sent[2].prompt, /第 3 张是放在隐形人台上的服装/);
+    assert.match(sent[2].prompt, /晴天$/);
+    await page.click('#tgStudio');
+    assert.match(await page.inputValue('#wbPrompt'), /第 3 张是放在隐形人台上的服装/);
+    assert.match(await page.inputValue('#wbPrompt'), /晴天/);
+
+    // Pre-limit records may contain more than two hairstyles. Do not reuse their stale numbering.
+    const legacy = await page.evaluate(async () => {
+      const record = {
+        prov: 'custom', model: 'fixture', mode: 'gen',
+        prompt: 'Hairstyle: use image 3.\nScene: use image 4.',
+        inputs: { lang: 'en', extraRefs: [...APP.DATA.hair, APP.DATA.scene[0]].map(({ k }) => ({ k })) },
+      };
+      const warnings = await WB.restoreRecord(record);
+      return { warnings, original: record.prompt };
+    });
+    assert.match(legacy.warnings.join(' '), /参考图数量已变化/);
+    assert.match(legacy.original, /image 4/);
+    await page.click('#wbGo');
+    await page.waitForFunction(() => !WB.busy());
+    assert.equal(sent[3].count, 3);
+    assert.match(sent[3].prompt, /Hairstyle: use images 1–2 together/);
+    assert.match(sent[3].prompt, /Scene: use image 3/);
+    assert.doesNotMatch(sent[3].prompt, /image 4/);
 
     assert.deepEqual(errors, []);
     console.log('PASS generation plan, multi-person modes, merged hair/scene, dirty-prompt re-indexing, tray consistency, style-aware neutralize, xAI limit warning, and Seedream error propagation');

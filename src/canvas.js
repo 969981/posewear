@@ -64,9 +64,9 @@
   }
 
   let saveTimer = null;
-  function persist() {
+  function persist(immediate = false) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
+    const save = () => {
       SV(STORAGE_KEY, {
         tx: Math.round(state.tx),
         ty: Math.round(state.ty),
@@ -76,7 +76,9 @@
         hub: state.hub,
         notes: state.notes,
       });
-    }, 180);
+    };
+    if (immediate) save();
+    else saveTimer = setTimeout(save, 180);
   }
 
   function vpMetrics() {
@@ -706,18 +708,12 @@
     lastRefSig = '';
     userCamera = false;
     outPos.clear();
-    persist();
+    persist(true);
   }
 
   function clearAll() {
     state.notes = [];
     clearLayout();
-    renderNotes();
-    renderOutputs();
-    updateHud();
-    applyCamera();
-    scheduleWires();
-    persist();
   }
 
   // ---------- Pointer Interactions (Pan / Drag Node / Resize / Drag Hub / Drag Note / Drag Output / Pinch) ----------
