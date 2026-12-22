@@ -35,7 +35,14 @@ self.PoseWearImageProviders = (() => {
   const officialHost = /^(api\.openai\.com|generativelanguage\.googleapis\.com|ark\.[a-z0-9-]+\.(volces|bytepluses)\.com)$/;
   const imageSizes = { '2:3': '1024x1536', '3:4': '1024x1536', '9:16': '1024x1536', '1:1': '1024x1024', '4:3': '1536x1024', '16:9': '1536x1024' };
   const seedreamSizes = { auto: '1728x2304', '2:3': '1664x2496', '3:4': '1728x2304', '9:16': '1440x2560', '1:1': '2048x2048', '4:3': '2304x1728', '16:9': '2560x1440' };
-  const textOnlyWarning = '当前模型未接收参考图，本次仅按提示词生成。';
+
+  function maxInputImages(settings, model) {
+    const proto = protocol(settings);
+    if (proto === 'xai') return 5;
+    if (proto === 'edits' && model === 'dall-e-2') return 1;
+    if (proto === 'json' && settings.jsonField === 'single') return 1;
+    return Infinity;
+  }
 
   function protocol(settings) {
     if (settings.prov === 'openai') return 'edits';
@@ -335,12 +342,7 @@ self.PoseWearImageProviders = (() => {
   async function generateSeedream(job) {
     const params = { size: seedreamSizes[job.ratio] || seedreamSizes.auto, response_format: 'b64_json', watermark: false };
     if (/seedream-4/.test(job.model)) params.sequential_image_generation = 'disabled';
-    try {
-      return { blob: await generations(job, params) };
-    } catch (error) {
-      if (!job.images.length || error.submitted || error.safe || error.status !== 400 || !/image|参考/i.test(error.message)) throw error;
-      return { blob: await generations(job, params, []), warn: textOnlyWarning };
-    }
+    return { blob: await generations(job, params) };
   }
 
   async function generateXai(job) {
@@ -451,5 +453,5 @@ self.PoseWearImageProviders = (() => {
     };
   }
 
-  return { providers, relayPresets, generateImage, testConnection, nice };
+  return { providers, relayPresets, generateImage, testConnection, nice, maxInputImages };
 })();

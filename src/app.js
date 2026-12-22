@@ -947,9 +947,11 @@
   };
   $('#tgCopyDraft').onclick = () => {
     const g = traySelection();
-    const inputs = [...g.portrait.slice(0, 1), ...g.garment.slice(0, 2), ...g.pose.slice(0, 6), ...g.expr.slice(0, 1)];
-    const other = visibleSelection().filter(it => !inputs.includes(it));
-    copyBrief($('#tgPrompt').value, [...inputs, ...other], st.tl, '提示词');
+    const hair = g.extra.filter(it => it.type === 'hair').slice(0, 2);
+    const scene = g.extra.filter(it => it.type === 'scene').slice(0, 2);
+    const rest = g.extra.filter(it => it.type !== 'hair' && it.type !== 'scene');
+    const inputs = [...g.portrait.slice(0, 3), ...g.garment.slice(0, 2), ...g.pose.slice(0, 6), ...g.expr.slice(0, 1), ...hair, ...scene, ...rest];
+    copyBrief($('#tgPrompt').value, inputs, st.tl, '提示词');
   };
   $('#tgPrompt').oninput = e => {
     tgEdited = e.target.value !== tgAutoPrompt;

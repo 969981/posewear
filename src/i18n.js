@@ -945,6 +945,14 @@
     "上传姿势图": ["Upload a pose photo","ポーズ画像をアップロード","Tải ảnh tư thế","Poz görseli yükle"],
     "无法读取姿势图": ["Could not read pose image","ポーズ画像を読み込めませんでした","Không đọc được ảnh tư thế","Poz görseli okunamadı"],
     "自定义姿势": ["Custom pose","カスタムポーズ","Tư thế tùy chỉnh","Özel poz"],
+    "多人像方式": ["Multi-person mode","複数人物モード","Chế độ nhiều nhân vật","Çoklu kişi modu"],
+    "同一人": ["Same person","同一人物","Cùng một người","Aynı kişi"],
+    "多人同框": ["Group shot","複数人同枠","Nhiều người chung khung","Grup çekimi"],
+    "一键清除画布": ["Clear canvas","キャンバスを一括クリア","Xóa nhanh bảng vẽ","Tuvali tek tıkla temizle"],
+    "清除画布？": ["Clear canvas?","キャンバスをクリアしますか？","Xóa toàn bộ bảng vẽ?","Tuval temizlensin mi?"],
+    "将清空当前画布中的参考素材、便签与预览结果（不影响已保存的生成记录）。": ["This removes all references, sticky notes, and preview results from the canvas. Saved generation history will not be affected.","現在のキャンバス上の参考素材・付箋・プレビュー結果をすべて消去します（保存済みの生成履歴には影響しません）。","Thao tác này sẽ xóa toàn bộ tư liệu tham chiếu, ghi chú và kết quả xem trước trên bảng vẽ (không ảnh hưởng lịch sử đã lưu).","Tuvaldeki tüm referanslar, yapışkan notlar ve önizleme sonuçları temizlenir (kayıtlı oluşturma geçmişi etkilenmez)."],
+    "确认清除": ["Clear canvas","クリアする","Xác nhận xóa","Temizle"],
+    "已清除画布": ["Canvas cleared","キャンバスをクリアしました","Đã xóa bảng vẽ","Tuval temizlendi"],
   };
 
   const formats = [
@@ -998,6 +1006,7 @@
     [/^已导入 (\d+) 个方案$/, (m,t,loc) => loc==='en' ? 'Imported '+m[1]+' recipes' : loc==='vi' ? 'Đã nhập '+m[1]+' công thức' : loc==='tr' ? m[1]+' tarif içe aktarıldı' : m[1]+'件のレシピを読み込みました'],
     [/^已应用 (.+) 预设，请填入 API Key$/, (m,t,loc) => loc==='en' ? 'Applied '+t(m[1])+' preset. Enter your API key.' : loc==='vi' ? 'Đã áp dụng cài đặt sẵn '+t(m[1])+'. Hãy nhập API Key.' : loc==='tr' ? t(m[1])+' ön ayarı uygulandı. API anahtarınızı girin.' : t(m[1])+' のプリセットを適用しました。API キーを入力してください。'],
     [/^已应用 (.+) 预设，请填入你的中转 Base URL 与 API Key$/, (m,t,loc) => loc==='en' ? 'Applied '+t(m[1])+' preset. Enter your relay Base URL and API key.' : loc==='vi' ? 'Đã áp dụng cài đặt sẵn '+t(m[1])+'. Hãy nhập Base URL trung chuyển và API Key.' : loc==='tr' ? t(m[1])+' ön ayarı uygulandı. Aktarma Base URL ve API anahtarınızı girin.' : t(m[1])+' のプリセットを適用しました。中継 Base URL と API キーを入力してください。'],
+    [/^当前模型最多支持 (\d+) 张参考图，本次单张将发送 (\d+) 张，超出部分可能无法生效或报错。$/, (m,t,loc) => loc==='en' ? 'This model supports up to '+m[1]+' reference images. This request includes '+m[2]+'; extra images may be ignored or fail.' : loc==='vi' ? 'Mô hình này hỗ trợ tối đa '+m[1]+' ảnh tham chiếu. Yêu cầu này gửi '+m[2]+' ảnh; ảnh vượt mức có thể bị bỏ qua hoặc lỗi.' : loc==='tr' ? 'Bu model en fazla '+m[1]+' referans görseli destekler. Bu istekte '+m[2]+' görsel gönderilecek; fazlası yok sayılabilir veya hata verebilir.' : 'このモデルは最大 '+m[1]+' 枚の参照画像に対応しています。今回は '+m[2]+' 枚を送信するため、超過分は反映されないかエラーになる可能性があります。'],
   ];
 
   const textState = new WeakMap();

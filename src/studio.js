@@ -13,7 +13,7 @@
   const toast = A.toast;
 
   // ---------- Image Generation Providers ----------
-  const { providers, relayPresets = [], generateImage, testConnection, nice } = window.PoseWearImageProviders;
+  const { providers, relayPresets = [], generateImage, testConnection, nice, maxInputImages } = window.PoseWearImageProviders;
   const PROV = { ...providers };
   const localEngine = document.documentElement.dataset.localEngine;
   const localPreset = document.documentElement.dataset.localPreset === '1';
@@ -107,6 +107,7 @@
 
   const W = {
     mode: preferredMode || 'gen',
+    personMode: LS('wbPersonMode') === 'group' ? 'group' : 'same',
     persons: [],
     garments: [],
     poses: [],
@@ -225,10 +226,38 @@
   const isGen = () => W.mode === 'gen';
   const hasPerson = () => W.persons.length > 0;
   const allSelectedCount = () => W.persons.length + W.garments.length + W.poses.length + W.exprs.length + W.extraRefs.length;
+  const SLOT_LIMITS = { person: 3, garment: 2, pose: 6, hair: 2, scene: 2, expr: 1 };
   const refType = ref => ref?.type || A.ITEMS[ref?.k]?.type || 'other';
   const extraRank = ref => ({ hair: 0, scene: 1 }[refType(ref)] ?? 2);
   const orderedExtraRefs = refs => [...(refs || [])].sort((a, b) => extraRank(a) - extraRank(b));
-  const HAIR_SCENE_LIMIT = 2;
+
+  function normalizeExtraRefs(refs) {
+    const out = [];
+    let hair = 0;
+    let scene = 0;
+    for (const ref of orderedExtraRefs(refs)) {
+      const t = refType(ref);
+      if (t === 'hair') {
+        if (hair >= SLOT_LIMITS.hair) continue;
+        hair++;
+      } else if (t === 'scene') {
+        if (scene >= SLOT_LIMITS.scene) continue;
+        scene++;
+      }
+      out.push(ref);
+    }
+    return out;
+  }
+
+  function normalizeGroups(groups) {
+    return {
+      portrait: (groups.portrait || []).slice(0, SLOT_LIMITS.person),
+      garment: (groups.garment || []).slice(0, SLOT_LIMITS.garment),
+      pose: (groups.pose || []).slice(0, SLOT_LIMITS.pose),
+      expr: (groups.expr || []).slice(0, SLOT_LIMITS.expr),
+      extra: normalizeExtraRefs(groups.extra),
+    };
+  }
 
   // ---------- Prompt Composition ----------
   // Line art and depth maps represent the same pose only when sharing the same camera angle.
@@ -333,25 +362,48 @@
     const poseNumbers = new Map(ps.map(ref => [ref, rangeLabel(1)]));
     const rE = rangeLabel(E);
 
-    const orderedExtras = orderedExtraRefs(state.extraRefs);
-    const materials = orderedExtras.map(ref => {
+    const orderedExtras = normalizeExtraRefs(state.extraRefs);
+    const hairRefs = orderedExtras.filter(ref => refType(ref) === 'hair');
+    const sceneRefs = orderedExtras.filter(ref => refType(ref) === 'scene');
+    const otherExtras = orderedExtras.filter(ref => !['hair', 'scene'].includes(refType(ref)));
+    const descOf = ref => {
       const it = ref.k ? A.ITEMS[ref.k] : null;
+      return it ? A.prompt({ ...it, ai: ref.ai ?? it.ai }, state.pl) : '';
+    };
+    const materials = [];
+    if (hairRefs.length === 1) {
+      const image = rangeLabel(1);
+      const desc = descOf(hairRefs[0]);
+      materials.push(en
+        ? `Hairstyle: use ${image} as the hairstyle reference${desc ? ` (${desc})` : ''}. Recreate its shape, length, parting, bangs, texture and color; apply it naturally. Change only the hair, preserving the subject's face, identity, expression and all other features.`
+        : `发型：按${image}作为发型参考${desc ? `（${desc}）` : ''}，准确还原发型轮廓、长度、分缝、刘海、质感与颜色，并自然地呈现在人物头上。只改变发型，保留人物面部、身份、表情及其他特征。`);
+    } else if (hairRefs.length > 1) {
+      const rHair = rangeLabel(hairRefs.length);
+      const desc = hairRefs.map(descOf).filter(Boolean).join(en ? '; ' : '；');
+      materials.push(en
+        ? `Hairstyle: use ${rHair} together as multi-view/detail references for one cohesive hairstyle${desc ? ` (${desc})` : ''}. Recreate its combined shape, length, parting, bangs, texture and color naturally. Change only the hair, preserving the subject's face, identity, expression and all other features.`
+        : `发型：综合${rHair}作为同一发型的多角度与细节参考${desc ? `（${desc}）` : ''}，准确还原发型轮廓、长度、分缝、刘海、质感与颜色，并自然地呈现在人物头上。只改变发型，保留人物面部、身份、表情及其他特征。`);
+    }
+    if (sceneRefs.length === 1) {
+      const image = rangeLabel(1);
+      const desc = descOf(sceneRefs[0]);
+      materials.push(en
+        ? `Scene: use ${image} as the environment reference${desc ? ` (${desc})` : ''}. Recreate its setting, background, spatial layout, palette and lighting. Preserve the subject, outfit, hairstyle and pose.`
+        : `场景：按${image}作为环境参考${desc ? `（${desc}）` : ''}，还原其环境、背景、空间布局、色调与光线。保留人物、服装、发型与姿势。`);
+    } else if (sceneRefs.length > 1) {
+      const rScene = rangeLabel(sceneRefs.length);
+      const desc = sceneRefs.map(descOf).filter(Boolean).join(en ? '; ' : '；');
+      materials.push(en
+        ? `Scene: use ${rScene} together as references for one cohesive environment${desc ? ` (${desc})` : ''}. Combine their setting, background, spatial layout, palette and lighting consistently. Preserve the subject, outfit, hairstyle and pose.`
+        : `场景：综合${rScene}作为同一环境的多角度与氛围参考${desc ? `（${desc}）` : ''}，统一还原其环境、背景、空间布局、色调与光线。保留人物、服装、发型与姿势。`);
+    }
+    for (const ref of otherExtras) {
       const type = refType(ref);
       const image = rangeLabel(1);
-      const desc = it ? A.prompt({ ...it, ai: ref.ai ?? it.ai }, state.pl) : '';
-      if (type === 'hair') {
-        return en
-          ? `Hairstyle: use ${image} as the hairstyle reference${desc ? ` (${desc})` : ''}. Recreate its shape, length, parting, bangs, texture and color; apply it naturally. Change only the hair, preserving the subject's face, identity, expression and all other features.`
-          : `发型：按${image}作为发型参考${desc ? `（${desc}）` : ''}，准确还原发型轮廓、长度、分缝、刘海、质感与颜色，并自然地呈现在人物头上。只改变发型，保留人物面部、身份、表情及其他特征。`;
-      }
-      if (type === 'scene') {
-        return en
-          ? `Scene: use ${image} as the environment reference${desc ? ` (${desc})` : ''}. Recreate its setting, background, spatial layout, palette and lighting. Preserve the subject, outfit, hairstyle and pose.`
-          : `场景：按${image}作为环境参考${desc ? `（${desc}）` : ''}，还原其环境、背景、空间布局、色调与光线。保留人物、服装、发型与姿势。`;
-      }
+      const desc = descOf(ref);
       const role = (MATERIAL_ROLES[type] || ['参考素材', 'Reference'])[en ? 1 : 0];
-      return en ? `${role} (${image}): ${desc}` : `${role}（${image}）：${desc}`;
-    });
+      materials.push(en ? `${role} (${image}): ${desc}` : `${role}（${image}）：${desc}`);
+    }
 
     if (!(P || G || np || E)) {
       if (state.mode === 'gen' && state.char === 'custom' && state.charTxt.trim()) materials.unshift(state.charTxt.trim());
@@ -365,20 +417,31 @@
 
     const tryon = P && G && state.mode === 'tryon';
     const keepBackground = tryon && state.keepBg && !orderedExtras.some(ref => ['scene', 'light'].includes(refType(ref)));
-    const hasHairRef = orderedExtras.some(ref => refType(ref) === 'hair');
+    const hasHairRef = hairRefs.length > 0;
+    const groupPeople = P > 1 && state.personMode === 'group';
+    const personListEn = groupPeople ? Array.from({ length: P }, (_, i) => `person ${i + 1} in image ${i + 1}`).join(', ') : '';
+    const personListZh = groupPeople ? Array.from({ length: P }, (_, i) => `人物 ${i + 1} 为第 ${i + 1} 张`).join('、') : '';
     const lines = [];
 
     if (en) {
-      lines.push(
-        P
-          ? `Fashion ${tryon ? 'virtual try-on' : 'image generation'} using reference images. ${rP} ${P > 1 ? 'show' : 'shows'} the person (same individual)${G ? `; ${rG} ${G > 1 ? 'show' : 'shows'} the outfit${G > 1 ? ' pieces (top and bottom)' : ''} on an invisible mannequin` : ''}.`
-          : `Fashion image generation from reference images.${G ? ` ${rG} ${G > 1 ? 'show' : 'shows'} the outfit on an invisible mannequin.` : ''}`
-      );
-      lines.push(
-        P
-          ? `Subject: the person from the photo. Preserve their face, identity, ${hasHairRef ? '' : 'hairstyle, '}skin tone and body proportions exactly; they must stay recognisably the same adult.`
-          : `Subject: ${(state.char === 'custom' ? state.charTxt : ch[2]) || ch[2] || 'an adult model'}. Always an adult with adult proportions.`
-      );
+      const garmentClause = G
+        ? ` ${rG} ${G > 1 ? 'show' : 'shows'} the outfit${G > 1 ? ' pieces (top and bottom / layered items)' : ''} on an invisible mannequin.`
+        : '';
+      if (groupPeople) {
+        lines.push(`Fashion ${tryon ? 'virtual try-on' : 'image generation'} using reference images. ${rP} show ${P} different people who should all appear together in the same scene${G ? `; ${rG} ${G > 1 ? 'show' : 'shows'} the outfit${G > 1 ? ' pieces to combine into one look' : ''} on an invisible mannequin` : ''}.`);
+        lines.push(`Subjects: all ${P} distinct adults from ${rP} (${personListEn}) appearing together in one frame. Keep each person's face, identity, ${hasHairRef ? '' : 'hairstyle, '}skin tone and body proportions distinct and recognizable; do not merge their faces.`);
+      } else {
+        lines.push(
+          P
+            ? `Fashion ${tryon ? 'virtual try-on' : 'image generation'} using reference images. ${rP} ${P > 1 ? 'show' : 'shows'} the person (same individual)${G ? `; ${rG} ${G > 1 ? 'show' : 'shows'} the outfit${G > 1 ? ' pieces (top and bottom / layered items)' : ''} on an invisible mannequin` : ''}.`
+            : `Fashion image generation from reference images.${garmentClause}`
+        );
+        lines.push(
+          P
+            ? `Subject: the person from the ${P > 1 ? 'photos' : 'photo'}. Preserve their face, identity, ${hasHairRef ? '' : 'hairstyle, '}skin tone and body proportions exactly; they must stay recognisably the same adult.`
+            : `Subject: ${(state.char === 'custom' ? state.charTxt : ch[2]) || ch[2] || 'an adult model'}. Always an adult with adult proportions.`
+        );
+      }
       if (G) {
         const garmentText = garmentItems.length
           ? ': ' + garmentItems.map(x => x.en.replace(/^[^,]*outfit,\s*/, '')).join('; ')
@@ -396,16 +459,24 @@
       if (extra) lines.push('Additional: ' + extra);
       if (neg) lines.push('Avoid: ' + neg);
     } else {
-      lines.push(
-        P
-          ? `时尚${tryon ? '虚拟试穿' : '生图'}，使用参考图。${rP}是人物照片（同一人）${G ? `；${rG}是放在隐形人台上的服装${G > 1 ? '（上装与下装）' : ''}` : ''}。`
-          : `根据参考图进行时尚生图。${G ? `${rG}是放在隐形人台上的服装。` : ''}`
-      );
-      lines.push(
-        P
-          ? `人物：照片中的人。严格保留其面部、身份特征、${hasHairRef ? '' : '发型、'}肤色与身材比例，必须一眼认出是同一位成年人。`
-          : `人物：${(state.char === 'custom' ? state.charTxt : ch[3]) || ch[3] || '一位成年模特'}。始终为成年人比例。`
-      );
+      const garmentClause = G
+        ? `${rG}是放在隐形人台上的服装${G > 1 ? '（单品组合，如上装与下装）' : ''}。`
+        : '';
+      if (groupPeople) {
+        lines.push(`时尚${tryon ? '虚拟试穿' : '生图'}，使用参考图。${rP}分别是 ${P} 位不同人物的照片，需同框出现${G ? `；${rG}是放在隐形人台上的服装${G > 1 ? '（单品组合）' : ''}` : ''}。`);
+        lines.push(`人物：${rP}中的 ${P} 位不同成年人（${personListZh}）同时出现在画面中。分别严格保留每位人物的面部、身份特征、${hasHairRef ? '' : '发型、'}肤色与身材比例，不要将多张脸融合。`);
+      } else {
+        lines.push(
+          P
+            ? `时尚${tryon ? '虚拟试穿' : '生图'}，使用参考图。${rP}是${P > 1 ? '同一人的多角度人物照片' : '人物照片（同一人）'}${G ? `；${rG}是放在隐形人台上的服装${G > 1 ? '（单品组合，如上装与下装）' : ''}` : ''}。`
+            : `根据参考图进行时尚生图。${garmentClause}`
+        );
+        lines.push(
+          P
+            ? `人物：照片中的${P > 1 ? '同一位人物' : '人'}。严格保留其面部、身份特征、${hasHairRef ? '' : '发型、'}肤色与身材比例，必须一眼认出是同一位成年人。`
+            : `人物：${(state.char === 'custom' ? state.charTxt : ch[3]) || ch[3] || '一位成年模特'}。始终为成年人比例。`
+        );
+      }
       if (G) {
         const garmentText = garmentItems.length
           ? '：' + garmentItems.map(x => x.zh.replace(/[。.]$/, '')).join('；')
@@ -450,20 +521,35 @@
     const prevSet = new Set(prevLines);
     const indexByKey = lines => {
       const map = new Map();
+      const counts = new Map();
       for (const line of lines) {
-        const key = promptLineKey(line);
-        if (key && !map.has(key)) map.set(key, line);
+        const base = promptLineKey(line);
+        if (!base) continue;
+        const n = counts.get(base) || 0;
+        counts.set(base, n + 1);
+        map.set(`${base}#${n}`, line);
       }
       return map;
     };
     const prevByKey = indexByKey(prevLines);
     const nextByKey = indexByKey(nextLines);
+    const keyWithCount = (line, counts) => {
+      const base = promptLineKey(line);
+      if (!base) return '';
+      const n = counts.get(base) || 0;
+      counts.set(base, n + 1);
+      return `${base}#${n}`;
+    };
 
+    const shareCounts = new Map();
     const sharesAutoStructure = curLines.some(line => {
       const s = line.trim();
       if (!s) return false;
-      if (prevSet.has(s)) return true;
-      const key = promptLineKey(s);
+      if (prevSet.has(s)) {
+        keyWithCount(s, shareCounts);
+        return true;
+      }
+      const key = keyWithCount(s, shareCounts);
       return Boolean(key && prevByKey.has(key));
     });
 
@@ -473,10 +559,12 @@
 
     const userOverrides = new Map();
     const customLines = [];
+    const curCounts = new Map();
     for (const line of curLines) {
       const s = line.trim();
-      if (!s || prevSet.has(s)) continue;
-      const key = promptLineKey(s);
+      if (!s) continue;
+      const key = keyWithCount(s, curCounts);
+      if (prevSet.has(s)) continue;
       if (key && prevByKey.has(key)) {
         if (nextByKey.has(key) && nextByKey.get(key) === prevByKey.get(key)) {
           userOverrides.set(key, s);
@@ -486,8 +574,9 @@
       customLines.push(s);
     }
 
+    const nextCounts = new Map();
     const mergedAuto = nextLines.map(line => {
-      const key = promptLineKey(line);
+      const key = keyWithCount(line, nextCounts);
       return key && userOverrides.has(key) ? userOverrides.get(key) : line;
     });
     return [...mergedAuto, ...customLines].join('\n');
@@ -802,6 +891,7 @@
     W.dirty = false;
     W.autoPrompt = '';
     W.view = 'board';
+    lastRunWarnings = [];
     window.PoseWearCanvas?.clearLayout();
     saveDraft();
     render();
@@ -820,6 +910,50 @@
       saveDraft();
     });
   });
+  const clearDialog = $('#wbClearDialog');
+  function clearCanvasNow() {
+    for (const list of [W.persons, W.garments, W.poses, W.extraRefs]) {
+      for (const ref of list) {
+        if (ref?.blob && ref.url) URL.revokeObjectURL(ref.url);
+      }
+    }
+    W.persons = [];
+    W.garments = [];
+    W.poses = [];
+    W.exprs = [];
+    W.extraRefs = [];
+    setResults([]);
+    W.ri = 0;
+    W.view = 'board';
+    W.dirty = false;
+    W.autoPrompt = '';
+    $('#wbExtra').value = '';
+    if ($('#wbNeg')) $('#wbNeg').value = '';
+    lastRunWarnings = [];
+    retryBatch = null;
+    $('#wbErr').hidden = true;
+    $('#wbWarn').hidden = true;
+    window.PoseWearCanvas?.clearAll();
+    saveDraft();
+    render();
+    loadExample();
+    toast('已清除画布');
+  }
+
+  function requestClearCanvas() {
+    if (!clearDialog) return;
+    clearDialog.returnValue = '';
+    clearDialog.showModal();
+  }
+  if (clearDialog) {
+    clearDialog.onclose = () => {
+      if (clearDialog.returnValue === 'confirm') clearCanvasNow();
+    };
+    clearDialog.addEventListener('click', e => {
+      if (e.target === clearDialog) clearDialog.close('cancel');
+    });
+  }
+
   $('#wbExample').onclick = async () => {
     const button = $('#wbExample');
     button.disabled = true;
@@ -867,6 +1001,14 @@
   }
 
   const nJobs = () => (W.bm === 'each' ? Math.max(1, poseGroups(W.poses).length) : 1) * (+$('#wbN').value || 1);
+
+  function syncPlanWarning(plan) {
+    const el = $('#wbWarn');
+    if (!el || W.busy || lastRunWarnings.length) return;
+    const warnings = (plan || buildGenerationPlan({}, cfg)).warnings;
+    el.hidden = !warnings.length;
+    el.textContent = warnings.join(' ');
+  }
 
   // Keep the native values shared by drafts, recipes, the canvas and generation.
   function optionButtons(group, select, label) {
@@ -938,7 +1080,7 @@
   });
 
   function render() {
-    W.extraRefs = orderedExtraRefs(W.extraRefs);
+    W.extraRefs = normalizeExtraRefs(W.extraRefs);
     if (autoMode) W.mode = hasPerson() && W.garments.length ? 'tryon' : 'gen';
     const G = isGen();
     $$('[data-mode]').forEach(b => {
@@ -948,8 +1090,15 @@
     $('#wbPersons').innerHTML = W.persons
       .map((p, i) => `<div class="pp"><img src="${esc(p.url)}" alt="人物照片 ${i + 1}">${p.w && p.h ? `<small>${p.w}×${p.h}</small>` : ''}<button class="x" data-rmp="${i}" aria-label="移除">×</button></div>`)
       .join('');
+    const pmBox = $('#wbPersonMode');
+    if (pmBox) pmBox.hidden = W.persons.length < 2;
+    $$('[data-pm]').forEach(b => {
+      const on = b.dataset.pm === W.personMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     $('#wbPortraitPick').hidden = !!W.persons.length;
-    $('#wbDrop').hidden = W.persons.length >= 3;
+    $('#wbDrop').hidden = W.persons.length >= SLOT_LIMITS.person;
     $('#wbChar').hidden = !G || hasPerson();
     $('#wbChars').innerHTML = CHARS.map(c => `<button class="chip ${W.char === c[0] ? 'on' : ''}" data-char="${c[0]}">${c[1]}</button>`).join('');
     $('#wbCharTxt').hidden = W.char !== 'custom';
@@ -988,7 +1137,7 @@
       const size = sizes[Number(step.dataset.s) - 1] || 0;
       step.classList.toggle('done', size > 0);
       const moreBtn = step.querySelector('.pick-more');
-      if (moreBtn) moreBtn.hidden = !size || (step.dataset.s === '1' && size >= 3);
+      if (moreBtn) moreBtn.hidden = !size || (step.dataset.s === '1' && size >= SLOT_LIMITS.person);
     }
 
     const jobs = nJobs();
@@ -1004,6 +1153,8 @@
       x: W.extraRefs.filter(x => x.kind !== 'file' && x.k).map(x => [x.k, x.ai]),
     });
     reprompt();
+    lastRunWarnings = [];
+    syncPlanWarning();
   }
 
   // ---------- Uploads & Slot Events ----------
@@ -1023,7 +1174,7 @@
   const libPortrait = ref => ({ kind: 'portrait', k: ref.k, url: A.ITEMS[ref.k].m });
 
   function addPortrait(it) {
-    if (W.persons.length >= 3) return toast('最多 3 张人物照片');
+    if (W.persons.length >= SLOT_LIMITS.person) return toast(`最多 ${SLOT_LIMITS.person} 张人物照片`);
     W.persons.push(libPortrait(it));
     render();
     toast(W.mode === 'gen' ? '已设为脸部参考（生成时保持这张脸）' : '已设为人物照片');
@@ -1033,8 +1184,8 @@
     const files = [...fileList].filter(f => /^image\//.test(f.type));
     if (!files.length) return toast('请选择图片文件');
     for (const f of files) {
-      if (W.persons.length >= 3) {
-        toast('最多 3 张人物照片');
+      if (W.persons.length >= SLOT_LIMITS.person) {
+        toast(`最多 ${SLOT_LIMITS.person} 张人物照片`);
         break;
       }
       const u = URL.createObjectURL(f);
@@ -1054,8 +1205,8 @@
     const files = [...fileList].filter(f => /^image\//.test(f.type));
     if (!files.length) return toast('请选择图片文件');
     for (const file of files) {
-      if (W.garments.length >= 2) {
-        toast('最多 2 张服装参考图');
+      if (W.garments.length >= SLOT_LIMITS.garment) {
+        toast(`最多 ${SLOT_LIMITS.garment} 张服装参考图`);
         break;
       }
       const url = URL.createObjectURL(file);
@@ -1075,8 +1226,8 @@
     const files = [...fileList].filter(f => /^image\//.test(f.type));
     if (!files.length) return toast('请选择图片文件');
     for (const file of files) {
-      if (W.poses.length >= 6) {
-        toast('最多选择 6 张姿势参考图');
+      if (W.poses.length >= SLOT_LIMITS.pose) {
+        toast(`最多选择 ${SLOT_LIMITS.pose} 张姿势参考图`);
         break;
       }
       const url = URL.createObjectURL(file);
@@ -1095,10 +1246,11 @@
   const addExtraFiles = trackUploads(async (fileList, type) => {
     const files = [...fileList].filter(f => /^image\//.test(f.type));
     if (!files.length) return toast('请选择图片文件');
-    const limitMsg = type === 'hair' ? '最多 2 张发型参考图' : '最多 2 张场景参考图';
+    const limit = SLOT_LIMITS[type] || 2;
+    const limitMsg = type === 'hair' ? `最多 ${limit} 张发型参考图` : `最多 ${limit} 张场景参考图`;
     const failMsg = type === 'hair' ? '无法读取发型图' : '无法读取场景图';
     for (const file of files) {
-      if (W.extraRefs.filter(r => refType(r) === type).length >= HAIR_SCENE_LIMIT) {
+      if (W.extraRefs.filter(r => refType(r) === type).length >= limit) {
         toast(limitMsg);
         break;
       }
@@ -1174,6 +1326,7 @@
     if ((b = t.closest('[data-pick]'))) picker(b.dataset.pick, b);
     if ((b = t.closest('[data-pl]'))) { W.pl = b.dataset.pl; SV('wbPl', W.pl); reprompt(true); saveDraft(); render(); }
     if ((b = t.closest('[data-mode]'))) { setMode(b.dataset.mode); render(); }
+    if ((b = t.closest('[data-pm]'))) { W.personMode = b.dataset.pm === 'group' ? 'group' : 'same'; SV('wbPersonMode', W.personMode); render(); }
     if ((b = t.closest('[data-char]'))) { W.char = b.dataset.char; SV('wbChar', W.char); render(); }
     if ((b = t.closest('[data-style]'))) { W.style = b.dataset.style; W.dirtyStyle = 1; SV('wbStyle', W.style); render(); }
     if ((b = t.closest('[data-bm]'))) { W.bm = b.dataset.bm; SV('wbBm', W.bm); render(); }
@@ -1629,15 +1782,15 @@
     } else if (poseType(pkType)) {
       on = !W.poses.some(ref => ref.k === key);
       if (!on) W.poses = W.poses.filter(ref => ref.k !== key);
-      else if (W.poses.length >= 6) return toast('最多选择 6 张姿势参考图');
+      else if (W.poses.length >= SLOT_LIMITS.pose) return toast(`最多选择 ${SLOT_LIMITS.pose} 张姿势参考图`);
       else W.poses.push({ kind: 'lib', k: key, ai: angle });
       $('#pkT').textContent = pickerPoseTitle();
     } else if (pkType === 'portrait') {
       const index = W.persons.findIndex(ref => ref.k === key);
       on = index < 0;
       if (!on) W.persons.splice(index, 1);
-      else if (W.persons.length < 3) W.persons.push(libPortrait(item));
-      else return toast('最多 3 张人物照片');
+      else if (W.persons.length < SLOT_LIMITS.person) W.persons.push(libPortrait(item));
+      else return toast(`最多 ${SLOT_LIMITS.person} 张人物照片`);
     } else {
       const refs = pickerRefs();
       const index = refs.findIndex(ref => ref.k === key);
@@ -1650,10 +1803,10 @@
           prior.classList.remove('on');
           prior.setAttribute('aria-pressed', 'false');
         }
-      } else if (garmentTypes.includes(pkType) && refs.length >= 2) {
-        return toast('最多 2 张服装参考图');
-      } else if ((pkType === 'hair' || pkType === 'scene') && refs.filter(r => refType(r) === pkType).length >= HAIR_SCENE_LIMIT) {
-        return toast(pkType === 'hair' ? '最多 2 张发型参考图' : '最多 2 张场景参考图');
+      } else if (garmentTypes.includes(pkType) && refs.length >= SLOT_LIMITS.garment) {
+        return toast(`最多 ${SLOT_LIMITS.garment} 张服装参考图`);
+      } else if ((pkType === 'hair' || pkType === 'scene') && refs.filter(r => refType(r) === pkType).length >= SLOT_LIMITS[pkType]) {
+        return toast(pkType === 'hair' ? `最多 ${SLOT_LIMITS.hair} 张发型参考图` : `最多 ${SLOT_LIMITS.scene} 张场景参考图`);
       } else {
         refs.push(libItem(item));
       }
@@ -1696,6 +1849,13 @@
     zh: '服装电商的专业试穿照片，用于商品目录。人物是成年人，完整穿着参考图中的服装（款式、颜色、剪裁完全一致，不增不减），保持同一人的长相，姿势自然放松，场景为简洁的影棚或生活场景。',
   };
 
+  const FRAME_NEUTRAL = {
+    en: 'Tasteful fashion reference artwork. The subject is an adult, fully clothed in exactly the reference garments (same design, color and cut, nothing added or removed), keeping the requested style, scene, pose and identity.',
+    zh: '规范的时尚参考画面。人物是成年人，完整穿着参考图中的服装（款式、颜色、剪裁完全一致，不增不减），保持所选画风、场景、姿势与人物特征。',
+  };
+
+  const STYLIZED_STYLES = new Set(['anime', 'concept', 'sheet', 'manga', 'figurine', 'cyber']);
+
   const neutralOn = () => LS('wbNeutral') !== false;
   $('#wbNeutral').checked = neutralOn();
   $('#wbNeutral').onchange = e => {
@@ -1706,7 +1866,7 @@
   const isAdultJob = (garments, set) =>
     [...garments, ...set].some(g => g.kind === 'lib' && A.ITEMS[g.k] && A.ITEMS[g.k].a);
 
-  function neutralize(text, lang) {
+  function neutralize(text, lang, state) {
     let out = text;
     for (const [pattern, replacement] of NEUTRAL) {
       out = out.replace(pattern, replacement ? `\x01${replacement}\x01` : '\x02');
@@ -1725,7 +1885,8 @@
       .replace(/^[，,、]\s*|[，,、]\s*$/gm, '')
       .replace(/[,，、]\s*([.。;；])/g, '$1');
     const isZh = /[\u4e00-\u9fa5]/.test(out.slice(0, 40)) && lang !== 'en';
-    return FRAME[isZh ? 'zh' : 'en'] + '\n' + out;
+    const keepStyleOrScene = state && (STYLIZED_STYLES.has(state.style) || (state.extraRefs || []).some(ref => ['scene', 'light'].includes(refType(ref))));
+    return (keepStyleOrScene ? FRAME_NEUTRAL : FRAME)[isZh ? 'zh' : 'en'] + '\n' + out;
   }
 
   // ---------- Provider Settings Dialog ----------
@@ -1984,8 +2145,8 @@
 
   // ---------- Generation Pipeline ----------
   let tick;
-  let done = 0;
-  let total = 1;
+  let activeEntry = null;
+  let lastRunWarnings = [];
   const pending = [];
   let nextBatchId = 0;
   // One durable row per image, including images in a multi-pose batch. Only the
@@ -2054,7 +2215,7 @@
 
   const stage = text => { $('#wbStage1').textContent = text; };
 
-  function busy(on) {
+  function busy(on, entry = activeEntry) {
     const panel = $('#wbBusy');
     const progress = $('#wbProg');
     panel.hidden = !on;
@@ -2064,10 +2225,12 @@
     if (!on) return;
     const started = Date.now();
     const update = () => {
-      progress.max = total;
-      if (total > 1) progress.value = done;
+      const doneCount = entry?.done || 0;
+      const totalCount = entry?.total || 1;
+      progress.max = totalCount;
+      if (totalCount > 1) progress.value = doneCount;
       else progress.removeAttribute('value');
-      $('#wbTime').textContent = Math.floor((Date.now() - started) / 1000) + ' 秒' + (total > 1 ? ` · 已完成 ${done} / ${total}` : '');
+      $('#wbTime').textContent = Math.floor((Date.now() - started) / 1000) + ' 秒' + (totalCount > 1 ? ` · 已完成 ${doneCount} / ${totalCount}` : '');
     };
     update();
     tick = setInterval(update, 1000);
@@ -2110,6 +2273,7 @@
   async function startNext() {
     if (W.busy || !pending.length) return;
     const entry = pending.shift();
+    activeEntry = entry;
     W.busy = entry.controller;
     entry.state = 'running';
     queueStatus();
@@ -2119,6 +2283,7 @@
       entry.outcome.errs.push(error);
       if (!entry.opts.quick) toast(nice(error));
     } finally {
+      activeEntry = null;
       W.busy = null;
       settle(entry);
       if (pending.length) startNext();
@@ -2126,25 +2291,38 @@
     }
   }
 
-  function jobBatch(opts) {
+  function buildGenerationPlan(opts = {}, settings = cfg) {
     const state = opts.selection ? selectionState(opts.selection, opts.lang) : { ...W };
-    const mode = state.persons.length && state.garments.length ? state.mode : 'gen';
-    const persons = state.persons.map(p => ({ ...p }));
-    const garments = state.garments.map(g => ({ ...g }));
-    const exprs = state.exprs.map(e => ({ ...e }));
-    const poses = state.poses.map(p => ({ ...p }));
+    const persons = (state.persons || []).slice(0, SLOT_LIMITS.person).map(p => ({ ...p }));
+    const garments = (state.garments || []).slice(0, SLOT_LIMITS.garment).map(g => ({ ...g }));
+    const poses = (state.poses || []).slice(0, SLOT_LIMITS.pose).map(p => ({ ...p }));
+    const exprs = (state.exprs || []).slice(0, SLOT_LIMITS.expr).map(e => ({ ...e }));
+    const extraRefs = normalizeExtraRefs(state.extraRefs).map(ref => ({ ...ref }));
+    const mode = persons.length && garments.length ? state.mode : 'gen';
+    const personMode = state.personMode === 'group' ? 'group' : 'same';
+    const planState = { ...state, persons, garments, poses, exprs, extraRefs, mode, personMode };
+
     const groups = poseGroups(poses);
-    const split = !opts.quick && groups.length > 1 && state.bm === 'each';
+    const split = !opts.quick && groups.length > 1 && planState.bm === 'each';
     const sets = split ? groups : [poses];
     const count = Number(opts.n || $('#wbN').value) || 1;
     const custom = opts.prompt ?? (!opts.selection && W.dirty ? $('#wbPrompt').value.trim() : null);
+    const fullAuto = !opts.selection ? (state.autoPrompt ?? compose(poses, planState)) : null;
     const ar = opts.ar || $('#wbAR').value;
+    const maxImgs = settings?.prov === 'local'
+      ? (localPreset ? 1 : Infinity)
+      : maxInputImages ? maxInputImages(settings, modelOf(settings)) : Infinity;
 
     const jobs = [];
+    const warnings = new Set();
     for (const set of sets) {
-      const original = custom || compose(set, state);
-      const soft = garments.length > 0 && $('#wbNeutral').checked && !isAdultJob(garments, [...set, ...exprs, ...state.extraRefs]);
-      const prompt = soft ? neutralize(original, state.pl) : original;
+      const autoSetPrompt = compose(set, planState);
+      let original;
+      if (opts.prompt != null) original = opts.prompt;
+      else if (custom) original = split ? mergeEditedPrompt(custom, fullAuto, autoSetPrompt) : custom;
+      else original = autoSetPrompt;
+      const soft = garments.length > 0 && $('#wbNeutral').checked && !isAdultJob(garments, [...set, ...exprs, ...extraRefs]);
+      const prompt = soft ? neutralize(original, planState.pl, planState) : original;
       const label = poseGroups(set)
         .map(([ref]) => {
           const item = ref.k ? A.ITEMS[ref.k] : null;
@@ -2153,18 +2331,24 @@
           return `${item.zh} · ${view.zh}`;
         })
         .join(' / ');
-      for (let i = 0; i < count; i++) jobs.push({ set, prompt, original, soft, label });
+      const imageCount = persons.length + garments.length + set.length + exprs.length + extraRefs.length;
+      if (imageCount > maxImgs) {
+        warnings.add(`当前模型最多支持 ${maxImgs} 张参考图，本次单张将发送 ${imageCount} 张，超出部分可能无法生效或报错。`);
+      }
+      for (let i = 0; i < count; i++) jobs.push({ set, prompt, original, soft, label, imageCount });
     }
     return {
       jobs,
       persons,
       garments,
       exprs,
-      extraRefs: orderedExtraRefs(state.extraRefs).map(ref => ({ ...ref })),
+      extraRefs,
       mode,
+      personMode,
       ar,
-      lang: state.pl,
-      bm: state.bm,
+      lang: planState.pl,
+      bm: planState.bm,
+      warnings: [...warnings],
     };
   }
 
@@ -2176,6 +2360,7 @@
       poses: job.set.map(p => (p.kind === 'file' ? { kind: 'file', type: 'pose', name: p.name, blob: p.blob } : ref(p))),
       exprs: batch.exprs.map(ref),
       extraRefs: batch.extraRefs.map(x => (x.kind === 'file' ? { kind: 'file', type: x.type, name: x.name, blob: x.blob } : ref(x))),
+      personMode: batch.personMode || 'same',
       ar: batch.ar,
       lang: batch.lang,
       bm: batch.bm,
@@ -2189,13 +2374,14 @@
       const need = updateStart();
       if (need.length) { toast('请先' + need.join('、')); return rejected(); }
     }
-    const batch = opts.retry || jobBatch(opts);
+    const batch = opts.retry || buildGenerationPlan(opts, cfg);
     if (!batch.jobs[0].original.trim()) { outcome.errs.push(Error('选择素材或输入提示词')); return rejected(); }
     if (!configured()) { toast('请先配置你的 API'); cfgOpen(); outcome.nokey = true; return rejected(); }
     const invalid = configError(cfg);
     if (invalid) { outcome.errs.push(Error(invalid)); cfgOpen(); msg(invalid, 1); return rejected(); }
     const entry = {
       batch, opts, outcome, settings: { ...cfg }, controller: new AbortController(), state: 'queued',
+      done: 0, total: batch.jobs.length,
       tasks: opts.resume ? [opts.resume] : batch.jobs.map(job => newTask(batch, job, cfg)),
     };
     for (const task of entry.tasks) track(task, 'queued');
@@ -2213,16 +2399,18 @@
 
   const run = opts => submit(opts).result;
 
-  async function executeBatch({ batch, settings, controller, opts, outcome, tasks }) {
+  async function executeBatch(entry) {
+    const { batch, settings, controller, opts, outcome, tasks } = entry;
     const signal = controller.signal;
     if (!opts.quick) {
       retryBatch = null;
+      lastRunWarnings = [];
       $('#wbErr').hidden = true;
       $('#wbWarn').hidden = true;
     }
-    done = 0;
-    total = batch.jobs.length;
-    busy(true);
+    entry.done = 0;
+    entry.total = batch.jobs.length;
+    busy(true, entry);
     stage('正在准备素材…');
 
     const warnings = new Set();
@@ -2244,7 +2432,7 @@
           const items = [...batch.persons, ...batch.garments, ...job.set, ...batch.exprs, ...batch.extraRefs];
           const imgs = await Promise.all(items.map(imageFor));
           signal.throwIfAborted();
-          stage(total > 1 ? `模型正在绘制… 共 ${total} 张` : '模型正在绘制…');
+          stage(entry.total > 1 ? `模型正在绘制… 共 ${entry.total} 张` : '模型正在绘制…');
           W.lastSent = job.prompt;
 
           const request = new AbortController();
@@ -2322,8 +2510,8 @@
           outcome.errs.push(error);
           failed.push(job);
         } finally {
-          done++;
-          try { opts.onTick?.(done, total); } catch (error) { console.error(error); }
+          entry.done++;
+          try { opts.onTick?.(entry.done, entry.total); } catch (error) { console.error(error); }
         }
       }
     };
@@ -2346,6 +2534,7 @@
     }
     outcome.warns = [...warnings];
     if (!opts.quick && warnings.size) {
+      lastRunWarnings = outcome.warns;
       $('#wbWarn').hidden = false;
       $('#wbWarn').textContent = outcome.warns.join(' ');
     }
@@ -2690,11 +2879,11 @@
         const refs = [...(g0.r || []), ...(g0.g || []), ...(g0.p || []), ...(g0.e || []), ...(g0.x || [])]
           .map(saved => (Array.isArray(saved) ? { k: saved[0], ai: saved[1] } : { k: saved }));
         await A.needKeys(refs.map(ref => ref.k));
-        const groups = groupLibraryRefs(refs);
-        if (!W.persons.length) W.persons = groups.portrait.slice(0, 3).map(libPortrait);
-        if (!W.garments.length) W.garments = groups.garment.slice(0, 2);
-        if (!W.poses.length) W.poses = groups.pose.slice(0, 6);
-        if (!W.exprs.length) W.exprs = groups.expr.slice(0, 1);
+        const groups = normalizeGroups(groupLibraryRefs(refs));
+        if (!W.persons.length) W.persons = groups.portrait.map(libPortrait);
+        if (!W.garments.length) W.garments = groups.garment;
+        if (!W.poses.length) W.poses = groups.pose;
+        if (!W.exprs.length) W.exprs = groups.expr;
         if (!W.extraRefs.length) W.extraRefs = groups.extra;
         initialized = true;
         if (W.dirty && W.autoPrompt == null) W.autoPrompt = compose();
@@ -2708,15 +2897,15 @@
   }
 
   function selectionState(sel, lang) {
-    const groups = groupLibraryRefs([
+    const groups = normalizeGroups(groupLibraryRefs([
       ...(sel.portrait || []),
       ...(sel.garment || []),
       ...(sel.pose || []),
       ...(sel.expr || []),
       ...(sel.extra || []),
-    ]);
-    const persons = groups.portrait.slice(0, 1).map(libPortrait);
-    const garments = groups.garment.slice(0, 2);
+    ]));
+    const persons = groups.portrait.map(libPortrait);
+    const garments = groups.garment;
     return {
       ...W,
       extra: '',
@@ -2726,8 +2915,8 @@
       pl: lang ? (lang === 'zh' ? 'zh' : 'en') : W.pl,
       persons,
       garments,
-      poses: groups.pose.slice(0, 6),
-      exprs: groups.expr.slice(0, 1),
+      poses: groups.pose,
+      exprs: groups.expr,
       extraRefs: groups.extra,
       mode: persons.length && garments.length ? 'tryon' : 'gen',
       bm: 'sheet',
@@ -2749,9 +2938,7 @@
     if (draft) {
       setMode(state.mode);
       W.pl = draft.lang;
-      W.bm = state.bm;
       SV('wbPl', W.pl);
-      SV('wbBm', W.bm);
       $('#wbN').value = draft.count;
       $('#wbAR').value = draft.ratio;
       $('#wbExtra').value = extraText || '';
@@ -2781,7 +2968,7 @@
     if (W.extraRefs.some(r => r.k === ref.k && r.ai === ref.ai)) return;
     const t = refType(ref);
     if (t === 'hair' || t === 'scene') {
-      while (W.extraRefs.filter(r => refType(r) === t).length >= HAIR_SCENE_LIMIT) {
+      while (W.extraRefs.filter(r => refType(r) === t).length >= SLOT_LIMITS[t]) {
         const oldIdx = W.extraRefs.findIndex(r => refType(r) === t);
         if (oldIdx < 0) break;
         const [old] = W.extraRefs.splice(oldIdx, 1);
@@ -2800,15 +2987,15 @@
       ...(sel.expr || []),
       ...(sel.extra || []),
     ]);
-    if (refs.garment.length) W.garments = refs.garment.slice(0, 2);
-    if (refs.expr.length) W.exprs = refs.expr.slice(0, 1);
+    if (refs.garment.length) W.garments = refs.garment.slice(0, SLOT_LIMITS.garment);
+    if (refs.expr.length) W.exprs = refs.expr.slice(0, SLOT_LIMITS.expr);
     for (const it of refs.pose) {
       if (W.poses.some(p => p.k === it.k)) continue;
-      if (W.poses.length >= 6) W.poses.shift();
+      if (W.poses.length >= SLOT_LIMITS.pose) W.poses.shift();
       W.poses.push(libItem(it));
     }
     for (const it of refs.portrait) {
-      if (W.persons.length >= 3) break;
+      if (W.persons.length >= SLOT_LIMITS.person) break;
       if (!W.persons.some(p => p.k === it.k)) await addPortrait(it);
     }
     for (const it of refs.extra) {
@@ -2822,7 +3009,7 @@
     await init();
     if (it.type === 'pose' || it.type === 'depth') {
       if (!W.poses.some(p => p.k === it.k)) {
-        if (W.poses.length >= 6) W.poses.shift();
+        if (W.poses.length >= SLOT_LIMITS.pose) W.poses.shift();
         W.poses.push(libItem(it));
       }
       toast(`已加入姿势参考（${W.poses.length} 个）`);
@@ -2851,19 +3038,19 @@
     try { await A.needKeys([...personKeys, ...savedRefs.map(ref => ref.k)]); } catch { problems.push('部分素材库未能加载'); }
     if (savedRefs.some(ref => !A.ITEMS[ref.k])) problems.push('部分参考图需重选');
 
-    const groups = groupLibraryRefs(savedRefs);
+    const groups = normalizeGroups(groupLibraryRefs(savedRefs));
     W.garments = garments.flatMap(g =>
       g.blob
         ? [fileItem(g.blob, g.name)]
         : A.ITEMS[g.k] && A.studioSlot(A.ITEMS[g.k].type) === 'garment'
           ? [libItem(g)]
           : []
-    );
+    ).slice(0, SLOT_LIMITS.garment);
     const extraUploads = (inputs?.extraRefs || [])
       .filter(x => x.blob)
       .map(x => fileItem(x.blob, x.name, x.type));
     const savedPoses = inputs?.poses || [];
-    W.poses = savedPoses.length
+    W.poses = (savedPoses.length
       ? savedPoses.flatMap(p =>
           p.blob
             ? [fileItem(p.blob, p.name, 'pose')]
@@ -2871,13 +3058,14 @@
               ? [libItem(p)]
               : []
         )
-      : groups.pose;
+      : groups.pose).slice(0, SLOT_LIMITS.pose);
     W.exprs = groups.expr;
-    W.extraRefs = orderedExtraRefs([...groups.extra, ...extraUploads]);
+    W.extraRefs = normalizeExtraRefs([...groups.extra, ...extraUploads]);
     W.persons = groups.portrait.map(libPortrait);
 
     const savedPeople = inputs?.persons || (r.before ? [{}] : []);
     for (const [i, p] of savedPeople.entries()) {
+      if (W.persons.length >= SLOT_LIMITS.person) break;
       const blob = i ? p.blob : r.before;
       if (!blob) { problems.push('部分人物照片需重选'); continue; }
       let w = p.w;
@@ -2891,6 +3079,7 @@
 
     autoMode = false;
     W.mode = r.mode || 'tryon';
+    W.personMode = inputs?.personMode === 'group' ? 'group' : 'same';
     W.pl = inputs?.lang || W.pl;
     W.bm = inputs?.bm || 'each';
     W.shot = 'auto';
@@ -2904,6 +3093,7 @@
     W.dirty = !!$('#wbPrompt').value;
     W.autoPrompt = compose();
     SV('wbMode', W.mode);
+    SV('wbPersonMode', W.personMode);
     SV('wbPl', W.pl);
     SV('wbBm', W.bm);
     SV('wbShot', W.shot);
@@ -2918,6 +3108,7 @@
   function recipeSnapshot() {
     return {
       mode: W.mode,
+      personMode: W.personMode,
       style: W.style,
       shot: W.shot,
       ar: $('#wbAR').value,
@@ -2949,19 +3140,21 @@
     ];
     const keys = allRefs.map(x => x.k).filter(Boolean);
     if (keys.length) await A.needKeys(keys).catch(() => {});
-    const groups = groupLibraryRefs(allRefs);
-    W.persons = groups.portrait.slice(0, 3).map(libPortrait);
-    W.garments = groups.garment.slice(0, 2);
-    if (!keepCurrentPose) W.poses = groups.pose.slice(0, 6);
-    W.exprs = groups.expr.slice(0, 1);
+    const groups = normalizeGroups(groupLibraryRefs(allRefs));
+    W.persons = groups.portrait.map(libPortrait);
+    W.garments = groups.garment;
+    if (!keepCurrentPose) W.poses = groups.pose;
+    W.exprs = groups.expr;
     W.extraRefs = groups.extra;
 
     autoMode = false;
     W.mode = recipe.mode === 'tryon' ? 'tryon' : 'gen';
+    W.personMode = recipe.personMode === 'group' ? 'group' : 'same';
     W.style = STYLES.some(s => s[0] === recipe.style) ? recipe.style : 'keep';
     W.shot = Object.hasOwn(SHOTS, recipe.shot) ? recipe.shot : 'auto';
     W.pl = recipe.pl === 'zh' ? 'zh' : 'en';
     SV('wbMode', W.mode);
+    SV('wbPersonMode', W.personMode);
     SV('wbStyle', W.style);
     SV('wbShot', W.shot);
     SV('wbPl', W.pl);
@@ -3012,6 +3205,7 @@
       reprompt();
       updateStart();
     },
+    requestClearCanvas,
     generate: () => run(),
     viewResult: idx => show(idx),
     useResultAsPerson,
@@ -3086,6 +3280,7 @@
     provLabel,
     setSel,
     addSelection,
+    plan: (opts = {}) => buildGenerationPlan(opts, cfg),
     selectionPrompt: (sel, lang) => compose(undefined, selectionState(sel, lang)),
     openPicker: (type, sink) => { pkSink = sink; picker(type); },
   };
