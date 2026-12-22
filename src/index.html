@@ -362,6 +362,13 @@
               </label>
             </div>
             <div class="persons" id="wbPersons"></div>
+            <div class="row r3">
+              <span class="sp"></span>
+              <div class="seg sm" id="wbPersonMode" role="group" aria-label="多人像方式" hidden>
+                <button type="button" data-pm="same">同一人</button>
+                <button type="button" data-pm="group">多人同框</button>
+              </div>
+            </div>
             <button class="empty0" id="wbPortraitPick" data-pick="portrait"><span><b>选择人物</b></span></button>
             <details id="wbChar">
               <summary>模特类型</summary>
@@ -493,6 +500,8 @@
               <button type="button" data-cv-act="tidy" title="一键整理画布排版">整理</button>
               <button type="button" data-cv-act="fit" title="适配画布视野（0）">适配</button>
               <button type="button" data-cv-act="wires" class="on" aria-pressed="true" title="显示或隐藏语义连线">连线</button>
+              <span class="cv-sep" data-cv-clear-sep hidden aria-hidden="true"></span>
+              <button type="button" data-cv-act="clear" title="一键清除画布" hidden>清空</button>
             </div>
             <div class="cv-hud cv-hud-br" id="wbCanvasZoom" role="toolbar" aria-label="画布缩放与视图">
               <button type="button" data-cv-act="zout" aria-label="缩小" title="缩小">−</button>
@@ -520,7 +529,8 @@
           <div class="err" id="wbErr" hidden></div>
         </div>
 
-        <div class="warn" id="wbWarn" hidden></div>
+        <div class="warn" id="wbWarn" role="status" hidden></div>
+        <div class="warn" id="wbRunWarn" role="status" hidden></div>
         <div class="res" id="wbRes" hidden></div>
         <div class="row out-act" id="wbOutAct" hidden>
           <button class="sm" id="wbDl">下载</button>
@@ -672,6 +682,16 @@
           <textarea id="wbPromptDraft" aria-labelledby="wbEditTitle" autofocus></textarea>
         </form>
       </dialog>
+      <dialog id="wbClearDialog" class="confirm-dialog" aria-labelledby="wbClearTitle" aria-describedby="wbClearDesc">
+        <form method="dialog">
+          <h2 id="wbClearTitle">清除画布？</h2>
+          <p id="wbClearDesc">将清空参考素材、便签和预览结果，并删除手动编辑的提示词、补充要求和负向提示词。此操作无法撤销。已保存的生成记录不受影响。</p>
+          <div class="confirm-actions">
+            <button type="submit" value="cancel" class="sm ghost">取消</button>
+            <button type="submit" value="confirm" class="sm pri">确认清除</button>
+          </div>
+        </form>
+      </dialog>
     </div>
   </section>
 
@@ -707,7 +727,7 @@
       <div class="cfg-b">
         <div class="grp">服务商</div>
         <div class="prov" role="radiogroup" aria-label="服务商">
-          <label><input type="radio" name="prov" value="openai"><span><i class="lg" style="background:#111">O</i><b>OpenAI</b><small>GPT Image 2.5 / 1</small></span></label>
+          <label><input type="radio" name="prov" value="openai"><span><i class="lg" style="background:#111">O</i><b>OpenAI</b><small>GPT Image 2.5 / 2</small></span></label>
           <label><input type="radio" name="prov" value="gemini"><span><i class="lg" style="background:#4f7cff">G</i><b>Gemini</b><small>Nano Banana 2.1 / Pro</small></span></label>
           <label><input type="radio" name="prov" value="seedream"><span><i class="lg" style="background:#ff6a00">豆</i><b>豆包 Seedream</b><small>5.5 / 5.0 · 火山方舟</small></span></label>
           <label><input type="radio" name="prov" value="custom"><span><i class="lg" style="background:#7a7a7a">中</i><b>自定义中转</b><small>FLUX.2 / Qwen / xAI</small></span></label>
@@ -890,6 +910,7 @@
               </select>
             </label>
           </div>
+          <div class="warn" id="tgWarn" role="status" hidden></div>
           <div class="tgen-tasks">
             <p class="tgen-stat" id="tgStat" role="status" hidden></p>
             <button id="tgStop" class="sm ghost" hidden>停止</button>

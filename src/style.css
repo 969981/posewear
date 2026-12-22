@@ -5334,6 +5334,10 @@ body.studio .top {
   color: var(--tx);
 }
 
+#wbCanvasTools [data-cv-act="clear"]:hover {
+  color: var(--ac);
+}
+
 .cv-hud button.on {
   background: var(--tx);
   color: var(--bg);
@@ -6081,6 +6085,20 @@ header.settings-heading { min-height: 60px; padding-block: 10px; }
 #wbPromptDialog::backdrop { background: #0008; }
 #wbEditTitle { margin-right: auto; }
 #wbPromptDialog textarea { display: block; height: min(45dvh, 400px); margin-top: 14px; line-height: 1.7; }
+
+.confirm-dialog {
+  width: min(380px, 92vw);
+  border-radius: 18px;
+  padding: 20px;
+  background: var(--bg2);
+  color: var(--tx);
+  border: 1px solid var(--line2);
+  box-shadow: var(--sh3);
+}
+.confirm-dialog::backdrop { background: #0008; }
+.confirm-dialog h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.confirm-dialog p { margin: 10px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--tx2); }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
 @media (max-height: 985px) {
   .st-r { --section-pad: 16px; }

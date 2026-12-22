@@ -311,7 +311,7 @@
       const missing = await WB.restoreRecord(r);
       A.lbClose();
       await A.setTab('studio');
-      toast(['已载入历史提示词和可用参考图', ...missing].join('；'));
+      toast(missing.length ? missing.map(window.PWLocale.t).join(' · ') : '已载入历史提示词和可用参考图');
     } catch {
       toast('历史选材未能载入，请重试');
     }

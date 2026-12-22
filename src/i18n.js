@@ -637,6 +637,7 @@
     "旧记录的服装和姿势需重选": ["Select the outfit and poses again for this older record","以前の記録の衣装とポーズを選び直してください","Hãy chọn lại trang phục và tư thế cho bản ghi cũ này","Bu eski kayıt için kıyafet ve pozları yeniden seçin"],
     "请核对当前服务商及模型": ["Check the current provider and model","現在のプロバイダーとモデルを確認してください","Hãy kiểm tra nhà cung cấp và mô hình hiện tại","Mevcut sağlayıcı ve modeli kontrol edin"],
     "部分参考图需重选": ["Select unavailable references again","一部の参考画像を選び直してください","Hãy chọn lại các ảnh tham chiếu không khả dụng","Kullanılamayan referansları yeniden seçin"],
+    "参考图数量已变化，已重新生成提示词，请核对": ["The reference count changed. Check the rebuilt prompt.","参照画像の枚数が変わりました。再生成したプロンプトを確認してください。","Số ảnh tham chiếu đã thay đổi. Hãy kiểm tra lại prompt vừa tạo.","Referans sayısı değişti. Yeniden oluşturulan istemi kontrol edin."],
     "部分素材库未能加载": ["Some libraries could not be loaded","一部の素材集を読み込めませんでした","Một số thư viện không tải được","Bazı kitaplıklar yüklenemedi"],
     "部分人物照片需重选": ["Select the unavailable portraits again","一部の人物写真を選び直してください","Hãy chọn lại các chân dung không khả dụng","Kullanılamayan portreleri yeniden seçin"],
     "历史选材未能载入，请重试": ["Could not restore references. Please retry.","履歴の素材を読み込めません。再試行してください。","Không khôi phục được tư liệu. Hãy thử lại.","Referanslar geri yüklenemedi. Lütfen tekrar deneyin."],
@@ -701,7 +702,6 @@
     "生成记录读取失败。": ["Could not read generation history.","生成履歴を読み込めません。","Không đọc được lịch sử tạo ảnh.","Oluşturma geçmişi okunamadı."],
     "外链图片请到原站查看": ["View externally hosted images on the source site","外部配信の画像は提供元でご覧ください","Xem ảnh liên kết ngoài tại trang nguồn","Harici barındırılan görselleri kaynak sitede görüntüleyin"],
     "在": ["Visit","アクセス先：","tại","Ziyaret edin:"],
-    "创建密钥；gpt-image-1 需要已验证的组织。": ["to create a key. An organization verified by OpenAI is required for gpt-image-1.","でキーを作成します。gpt-image-1 には認証済みの組織が必要です。","để tạo key. gpt-image-1 yêu cầu tổ chức đã được OpenAI xác minh.","adresinden anahtar oluşturun. gpt-image-1 için OpenAI tarafından doğrulanmış bir kuruluş gerekir."],
     "免费获取 API Key（AIza 开头）。": ["to get an API key starting with AIza.","で AIza から始まる API キーを取得できます。","để nhận API key bắt đầu bằng AIza.","adresinden AIza ile başlayan ücretsiz API anahtarı alın."],
     "火山方舟控制台": ["Volcengine Ark Console","Volcengine Ark コンソール","Bảng điều khiển Volcengine Ark","Volcengine Ark Konsolu"],
     "开通 Seedream 模型并创建 API Key；会自动走本站代理。": ["to enable Seedream and create an API key. Requests use the site proxy.","で Seedream を有効にして API キーを作成します。サイトのプロキシ経由で接続します。","để bật Seedream và tạo API key. Yêu cầu đi qua proxy của trang.","üzerinden Seedream'i etkinleştirip API anahtarı oluşturun. İstekler site proxy'sini kullanır."],
@@ -945,9 +945,18 @@
     "上传姿势图": ["Upload a pose photo","ポーズ画像をアップロード","Tải ảnh tư thế","Poz görseli yükle"],
     "无法读取姿势图": ["Could not read pose image","ポーズ画像を読み込めませんでした","Không đọc được ảnh tư thế","Poz görseli okunamadı"],
     "自定义姿势": ["Custom pose","カスタムポーズ","Tư thế tùy chỉnh","Özel poz"],
+    "多人像方式": ["Multi-person mode","複数人物モード","Chế độ nhiều nhân vật","Çoklu kişi modu"],
+    "同一人": ["Same person","同一人物","Cùng một người","Aynı kişi"],
+    "多人同框": ["Group shot","複数人同枠","Nhiều người chung khung","Grup çekimi"],
+    "一键清除画布": ["Clear canvas","キャンバスを一括クリア","Xóa nhanh bảng vẽ","Tuvali tek tıkla temizle"],
+    "清除画布？": ["Clear canvas?","キャンバスをクリアしますか？","Xóa toàn bộ bảng vẽ?","Tuval temizlensin mi?"],
+    "将清空参考素材、便签和预览结果，并删除手动编辑的提示词、补充要求和负向提示词。此操作无法撤销。已保存的生成记录不受影响。": ["This clears references, notes and previews and deletes your prompt edits, additional instructions and negative prompt. You can’t undo this. Saved history won’t be affected.","参考素材、付箋、プレビュー、手動で編集したプロンプト、追加の指定、ネガティブプロンプトを削除します。この操作は取り消せません。保存済みの生成履歴は残ります。","Thao tác này sẽ xóa tư liệu tham chiếu, ghi chú, bản xem trước, prompt đã chỉnh sửa, yêu cầu bổ sung và prompt phủ định. Bạn không thể hoàn tác. Lịch sử đã lưu vẫn được giữ lại.","Referanslar, notlar, önizlemeler, düzenlediğiniz istem, ek talimatlar ve negatif istem silinecek. Bu işlem geri alınamaz. Kayıtlı geçmiş korunur."],
+    "确认清除": ["Clear canvas","クリアする","Xác nhận xóa","Temizle"],
+    "已清除画布": ["Canvas cleared","キャンバスをクリアしました","Đã xóa bảng vẽ","Tuval temizlendi"],
   };
 
   const formats = [
+    [/^创建密钥。模型留空时使用 (.+)。$/, (m,t,loc) => loc==='en' ? 'to create an API key. Leave the model blank to use '+m[1]+'.' : loc==='vi' ? 'để tạo khóa API. Nếu để trống tên mô hình, hệ thống sẽ dùng '+m[1]+'.' : loc==='tr' ? 'adresinden API anahtarı oluşturun. Model alanını boş bırakırsanız '+m[1]+' kullanılır.' : 'で API キーを作成します。モデル名を空欄にすると '+m[1]+' が使われます。'],
     [/^连接成功：模型 (.+) 可用$/, (m,t,loc) => loc==='en' ? 'Connected. '+m[1]+' is available.' : loc==='vi' ? 'Đã kết nối. '+m[1]+' khả dụng.' : loc==='tr' ? 'Bağlandı. '+m[1]+' kullanılabilir.' : '接続しました。'+m[1]+' を利用できます。'],
     [/^连接成功：共 (\d+) 个模型(?:，包含 (.+)|，但未找到 (.+)（中转可能不列出，可直接尝试）)?$/, (m,t,loc) => {
       const count = loc==='en' ? 'Connected. Models: '+m[1]+'.' : loc==='vi' ? 'Đã kết nối. Số mô hình: '+m[1]+'.' : loc==='tr' ? 'Bağlandı. Modeller: '+m[1]+'.' : '接続しました。モデル数：'+m[1]+'。';
@@ -998,6 +1007,7 @@
     [/^已导入 (\d+) 个方案$/, (m,t,loc) => loc==='en' ? 'Imported '+m[1]+' recipes' : loc==='vi' ? 'Đã nhập '+m[1]+' công thức' : loc==='tr' ? m[1]+' tarif içe aktarıldı' : m[1]+'件のレシピを読み込みました'],
     [/^已应用 (.+) 预设，请填入 API Key$/, (m,t,loc) => loc==='en' ? 'Applied '+t(m[1])+' preset. Enter your API key.' : loc==='vi' ? 'Đã áp dụng cài đặt sẵn '+t(m[1])+'. Hãy nhập API Key.' : loc==='tr' ? t(m[1])+' ön ayarı uygulandı. API anahtarınızı girin.' : t(m[1])+' のプリセットを適用しました。API キーを入力してください。'],
     [/^已应用 (.+) 预设，请填入你的中转 Base URL 与 API Key$/, (m,t,loc) => loc==='en' ? 'Applied '+t(m[1])+' preset. Enter your relay Base URL and API key.' : loc==='vi' ? 'Đã áp dụng cài đặt sẵn '+t(m[1])+'. Hãy nhập Base URL trung chuyển và API Key.' : loc==='tr' ? t(m[1])+' ön ayarı uygulandı. Aktarma Base URL ve API anahtarınızı girin.' : t(m[1])+' のプリセットを適用しました。中継 Base URL と API キーを入力してください。'],
+    [/^当前模型最多支持 (\d+) 张参考图，单次需要 (\d+) 张。请减少参考图或更换模型。$/, (m,t,loc) => loc==='en' ? 'This model accepts up to '+m[1]+' reference '+(m[1]==='1'?'image':'images')+' per request. This request needs '+m[2]+'. Remove references or switch models.' : loc==='vi' ? 'Mô hình này hỗ trợ tối đa '+m[1]+' ảnh tham chiếu mỗi lần. Yêu cầu này cần '+m[2]+' ảnh. Hãy bớt ảnh hoặc đổi mô hình.' : loc==='tr' ? 'Bu model istek başına en fazla '+m[1]+' referans görseli destekler. Bu istek için '+m[2]+' görsel gerekiyor. Görsel sayısını azaltın veya modeli değiştirin.' : 'このモデルで使用できる参照画像は1回につき最大'+m[1]+'枚です。今回は'+m[2]+'枚必要です。参照画像を減らすか、モデルを変更してください。'],
   ];
 
   const textState = new WeakMap();

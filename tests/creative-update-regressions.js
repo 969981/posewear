@@ -24,6 +24,7 @@ const data = {
   ],
   'portraits.json': [
     { id: 'p1', ti: '室内人像一', zh: '室内人像一', en: 'indoor portrait one', no: '1', cat: '室内', sec: '默认', st: '自然', ...mkImg('icon-192.png') },
+    { id: 'p2', ti: '户外人像二', zh: '户外人像二', en: 'outdoor portrait two', no: '2', cat: '户外', sec: '默认', st: '自然', ...mkImg('icon-512.png') },
   ],
 };
 
@@ -376,14 +377,13 @@ async function run() {
     await page.waitForFunction(() => document.querySelectorAll('#wbHair .pick').length === 2);
     const twoHairAuto = await page.locator('#wbPrompt').inputValue();
     const hairLines = twoHairAuto.split('\n').filter(l => l.startsWith('Hairstyle:'));
-    assert.equal(hairLines.length, 2, 'Two uploaded hairstyles should emit two Hairstyle lines');
-    assert.notEqual(hairLines[0], hairLines[1], 'Two Hairstyle lines should reference distinct images');
+    assert.equal(hairLines.length, 1, 'Two uploaded hairstyles should merge into one Hairstyle line');
+    assert.match(hairLines[0], /use images \d+–\d+ together/i, 'Merged Hairstyle line should reference the full image range');
     const editedTwoHair = twoHairAuto.replace(hairLines[0], `${hairLines[0]} Keep silky shine.`) + '\nCustom mood note';
     await page.locator('#wbPrompt').fill(editedTwoHair);
     await page.locator('#wbStyles [data-style=anime]').click();
     const mergedTwoHair = await page.locator('#wbPrompt').inputValue();
-    assert.ok(mergedTwoHair.includes(`${hairLines[0]} Keep silky shine.`), 'First edited Hairstyle line should be preserved');
-    assert.ok(mergedTwoHair.includes(hairLines[1]), 'Second Hairstyle line must not be overwritten by first slot edit');
+    assert.ok(mergedTwoHair.includes(`${hairLines[0]} Keep silky shine.`), 'Edited merged Hairstyle line should be preserved');
     assert.ok(mergedTwoHair.includes('Custom mood note'), 'Custom appended note should survive merge');
     assert.match(mergedTwoHair, /cel shading/i, 'Newly chosen style should merge into Look line');
 
@@ -406,8 +406,8 @@ async function run() {
     await page.click('#wbShowStyles');
     await page.locator('#wbStyles [data-style=sheet]').click();
     await page.click('#wbShowStyles');
-    while (await page.locator('#wbHair [data-rm=hair]').count() > 0) {
-      await page.locator('#wbHair [data-rm=hair]').first().click();
+    while (await page.locator('#wbHair [data-rm=other]').count() > 0) {
+      await page.locator('#wbHair [data-rm=other]').first().click();
     }
 
     // Anti-autofill attributes + Chromium CSS masking + Firefox password-on-open fallback
@@ -456,12 +456,18 @@ async function run() {
     // 4. Named Character & Scene Recipes (Save, Persist, Keep-Current-Pose Swap, Full Load, Delete+Undo, JSON Import)
     const savedPoseKey = await page.evaluate(() => WB._W.poses[0]?.k);
     assert.ok(savedPoseKey, 'Studio should have a pose selected from example');
+    await page.evaluate(() => WB.addSelection({ portrait: APP.DATA.portrait }));
+    await page.click('#wbPersonMode [data-pm=group]');
+    assert.match(await page.evaluate(() => WB.plan().jobs[0].prompt), /^Tasteful fashion reference artwork\. All subjects are adults/);
     await page.locator('#wbRecipesBtn').click();
     await page.locator('#recipeBox').waitFor({ state: 'visible' });
     await page.fill('#rcpName', '银发机能风');
     await page.locator('#rcpSave').click();
     assert.equal(await page.locator('#wbRecipeN').textContent(), '1');
     assert.equal(await page.locator('#rcpList .recipe-name').first().textContent(), '银发机能风');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#rcpExp')]);
+    const [groupRecipe] = JSON.parse(fs.readFileSync(await download.path(), 'utf8')).recipes;
+    assert.equal(groupRecipe.personMode, 'group');
     await page.keyboard.press('Escape');
     await page.locator('#recipeBox').waitFor({ state: 'hidden' });
 
@@ -471,6 +477,7 @@ async function run() {
     assert.equal(await page.locator('#wbRecipeN').textContent(), '1');
 
     // Switch studio to a different pose and different style, then Keep-Current-Pose swap!
+    await page.click('#wbPersonMode [data-pm=same]');
     const otherPoseKey = savedPoseKey === 'p:001' ? 'p:002' : 'p:001';
     await page.evaluate(async key => {
       await WB.setSel({ pose: [APP.ITEMS[key]] });
@@ -484,11 +491,15 @@ async function run() {
     await page.locator('#rcpList [data-rcp-keep]').first().click();
     await page.locator('#recipeBox').waitFor({ state: 'hidden' });
     await page.waitForFunction(k => WB._W.poses[0]?.k === k && WB._W.style === 'sheet' && WB._W.garments.length >= 1, otherPoseKey);
+    assert.equal(await page.evaluate(() => WB._W.personMode), 'group');
 
     // Full load restores original saved pose
+    await page.click('#wbPersonMode [data-pm=same]');
     await page.locator('#wbRecipesBtn').click();
     await page.locator('#rcpList [data-rcp-load]').first().click();
     await page.waitForFunction(k => WB._W.poses[0]?.k === k, savedPoseKey);
+    assert.match(await page.inputValue('#wbPrompt'), /2 different people/);
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.wbPersonMode)), 'group');
 
     // Delete + Undo
     await page.locator('#wbRecipesBtn').click();
@@ -512,15 +523,15 @@ async function run() {
         extra: 'neon reflections',
         neg: 'blurry',
         refs: { r: ['r:p1'], g: ['c:c2'], p: [['p:002', 0]], e: [], x: [] },
-      }],
+      }, { ...groupRecipe, id: 'invalid_mode', personMode: 'unknown' }, { ...groupRecipe, id: 'group_copy' }],
     });
     await page.setInputFiles('#rcpImpF', {
       name: 'recipes.json',
       mimeType: 'application/json',
       buffer: Buffer.from(importPayload, 'utf8'),
     });
-    await page.waitForFunction(() => document.querySelectorAll('#rcpList .rcp-item').length === 2);
-    assert.equal(await page.locator('#wbRecipeN').textContent(), '2');
+    await page.waitForFunction(() => document.querySelectorAll('#rcpList .rcp-item').length === 4);
+    assert.deepEqual(await page.evaluate(() => PoseWearRecipes.list().map(r => r.personMode)), ['group', 'same', 'same', 'group']);
 
     // Empty / invalid recipe import should be rejected cleanly without corrupting store
     await page.setInputFiles('#rcpImpF', {
@@ -529,9 +540,35 @@ async function run() {
       buffer: Buffer.from('{"recipes":[{"bad":1}]}', 'utf8'),
     });
     await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('没有有效'));
-    assert.equal(await page.locator('#wbRecipeN').textContent(), '2');
-    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#wbRecipeN').textContent(), '4');
+    await page.click('[data-rcp-load=imported_1]');
+    await page.waitForFunction(() => WB._W.personMode === 'same');
+    await page.click('#wbRecipesBtn');
+    await page.click('[data-rcp-load=group_copy]');
+    await page.waitForFunction(() => WB._W.personMode === 'group');
     console.log('PASS Named Studio Recipes (save, persistence, keep-pose swap, full load, delete+undo, JSON import)');
+
+    // The neutral wording and exported prompts must agree with the selected identity mode.
+    await page.click('#wbStyles [data-style=keep]');
+    const groupEn = await page.evaluate(() => WB.plan().jobs[0].prompt);
+    assert.match(groupEn, /^Professional e-commerce.*All subjects are adults/);
+    assert.doesNotMatch(groupEn, /the same identity|same individual/);
+    await page.click('#studio [data-pl=zh]');
+    const groupZh = await page.evaluate(() => WB.plan().jobs[0].prompt);
+    assert.match(groupZh, /分别保留每个人的长相/);
+    assert.doesNotMatch(groupZh, /保持同一人的长相/);
+    await page.evaluate(() => WB.setSel({ garment: APP.DATA.costume.slice(0, 1) }));
+    await page.setInputFiles('#wbFile', ['a.png', 'b.png'].map(name => ({ name, mimeType: 'image/png', buffer: samplePng })));
+    await page.waitForFunction(() => WB._W.persons.length === 2);
+    for (const fmt of ['mj', 'sd']) {
+      const text = await page.evaluate(f => WB.formatPrompt(f), fmt);
+      assert.match(text, /2 distinct adults together in one frame/);
+      assert.doesNotMatch(text, /same person/);
+    }
+    await page.locator('#wbPersons [data-rmp]').last().click();
+    assert.match(await page.evaluate(() => WB.plan().jobs[0].prompt), /保持同一人的长相/);
+    assert.match(await page.evaluate(() => WB.formatPrompt('mj')), /same person from reference photo/);
+    console.log('PASS Group identity in EN/ZH neutral prompts and MJ/SD exports with uploaded portraits');
 
     // 5. 5-Language Parity Check (en / ja / vi / tr) on new UI controls + preserved user recipe names
     const checks = [
