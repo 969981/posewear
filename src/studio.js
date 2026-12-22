@@ -509,7 +509,7 @@
     if (nextAuto === prevAuto) return current;
     if (!current.trim()) return nextAuto;
     if (prevAuto && current.includes(prevAuto)) {
-      return current.replace(prevAuto, nextAuto).replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n');
+      return current.replace(prevAuto, () => nextAuto).replace(/^\n+|\n+$/g, '').replace(/\n{3,}/g, '\n\n');
     }
     if (!prevAuto) {
       return nextAuto ? `${nextAuto}\n${current}` : current;
@@ -519,39 +519,41 @@
     const nextLines = nextAuto ? nextAuto.split('\n').filter(Boolean) : [];
     const curLines = current.split('\n');
     const prevSet = new Set(prevLines);
-    const indexByKey = lines => {
-      const map = new Map();
+    const indexBySlot = lines => {
       const counts = new Map();
+      const map = new Map();
+      const slots = [];
       for (const line of lines) {
         const base = promptLineKey(line);
-        if (!base) continue;
-        const n = counts.get(base) || 0;
-        counts.set(base, n + 1);
-        map.set(`${base}#${n}`, line);
+        let slot = '';
+        if (base) {
+          const n = counts.get(base) || 0;
+          counts.set(base, n + 1);
+          slot = `${base}#${n}`;
+          map.set(slot, line);
+        }
+        slots.push(slot);
       }
-      return map;
+      return { map, slots };
     };
-    const prevByKey = indexByKey(prevLines);
-    const nextByKey = indexByKey(nextLines);
-    const keyWithCount = (line, counts) => {
-      const base = promptLineKey(line);
-      if (!base) return '';
-      const n = counts.get(base) || 0;
-      counts.set(base, n + 1);
-      return `${base}#${n}`;
-    };
-
-    const shareCounts = new Map();
-    const sharesAutoStructure = curLines.some(line => {
+    const prev = indexBySlot(prevLines);
+    const next = indexBySlot(nextLines);
+    const curCounts = new Map();
+    const curEntries = curLines.map(line => {
       const s = line.trim();
-      if (!s) return false;
-      if (prevSet.has(s)) {
-        keyWithCount(s, shareCounts);
-        return true;
+      const base = promptLineKey(s);
+      let slot = '';
+      if (base) {
+        const n = curCounts.get(base) || 0;
+        curCounts.set(base, n + 1);
+        slot = `${base}#${n}`;
       }
-      const key = keyWithCount(s, shareCounts);
-      return Boolean(key && prevByKey.has(key));
+      return { s, slot };
     });
+
+    const sharesAutoStructure = curEntries.some(({ s, slot }) =>
+      Boolean(s && (prevSet.has(s) || (slot && prev.map.has(slot))))
+    );
 
     if (!sharesAutoStructure) {
       return current;
@@ -559,25 +561,20 @@
 
     const userOverrides = new Map();
     const customLines = [];
-    const curCounts = new Map();
-    for (const line of curLines) {
-      const s = line.trim();
-      if (!s) continue;
-      const key = keyWithCount(s, curCounts);
-      if (prevSet.has(s)) continue;
-      if (key && prevByKey.has(key)) {
-        if (nextByKey.has(key) && nextByKey.get(key) === prevByKey.get(key)) {
-          userOverrides.set(key, s);
+    for (const { s, slot } of curEntries) {
+      if (!s || prevSet.has(s)) continue;
+      if (slot && prev.map.has(slot)) {
+        if (next.map.has(slot) && next.map.get(slot) === prev.map.get(slot)) {
+          userOverrides.set(slot, s);
         }
         continue;
       }
       customLines.push(s);
     }
 
-    const nextCounts = new Map();
-    const mergedAuto = nextLines.map(line => {
-      const key = keyWithCount(line, nextCounts);
-      return key && userOverrides.has(key) ? userOverrides.get(key) : line;
+    const mergedAuto = nextLines.map((line, i) => {
+      const slot = next.slots[i];
+      return slot && userOverrides.has(slot) ? userOverrides.get(slot) : line;
     });
     return [...mergedAuto, ...customLines].join('\n');
   }
@@ -2006,14 +2003,26 @@
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   }
 
+  const supportsTextSecurity = () => typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+    && CSS.supports('-webkit-text-security', 'disc');
+  function setKeyMasked(masked) {
+    const k = $('#cfKey');
+    const useCssMask = supportsTextSecurity();
+    k.classList.toggle('key-mask', masked && useCssMask);
+    k.type = masked && !useCssMask ? 'password' : 'text';
+    $('#cfEye').textContent = masked ? '显示' : '隐藏';
+  }
+
   function cfgOpen() {
-    $('#cfKey').classList.add('key-mask');
-    $('#cfEye').textContent = '显示';
+    setKeyMasked(true);
     cfgFill(cfg);
     openDialog($('#cfg'), $('[name=prov]:checked'));
   }
   const cfgClose = () => {
     cancelConnectionCheck();
+    const k = $('#cfKey');
+    k.type = 'text';
+    k.classList.add('key-mask');
     closeDialog($('#cfg'));
   };
 
@@ -2065,8 +2074,8 @@
   });
   $('#cfEye').onclick = () => {
     const k = $('#cfKey');
-    const masked = k.classList.toggle('key-mask');
-    $('#cfEye').textContent = masked ? '显示' : '隐藏';
+    const currentlyMasked = k.type === 'password' || k.classList.contains('key-mask');
+    setKeyMasked(!currentlyMasked);
   };
   $('#cfSave').onclick = () => {
     const next = cfgRead();
@@ -2765,16 +2774,15 @@
   }
 
   async function records() {
-    const list = await tx('readwrite', store => {
-      const query = store.getAll();
-      query.onsuccess = () => {
-        query.result.forEach(rec => {
-          if (dropTask(rec)) store.delete(rec.t);
-        });
-      };
-      return query;
-    });
-    return (list || []).filter(rec => !dropTask(rec));
+    const list = (await tx('readonly', store => store.getAll())) || [];
+    const stale = list.filter(dropTask);
+    if (stale.length) {
+      await tx('readwrite', store => {
+        stale.forEach(rec => store.delete(rec.t));
+      }).catch(() => {});
+      return list.filter(rec => !dropTask(rec));
+    }
+    return list;
   }
 
   async function restoreTasks() {
